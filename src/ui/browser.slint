@@ -1,0 +1,809 @@
+import { CheckBox, LineEdit, ScrollView, ListView, Palette, TextEdit } from "std-widgets.slint";
+import { Design, DesignButton as Button, AmbientBackground } from "design.slint";
+export { Design }
+import { HomePanel, SiteRow } from "home.slint";
+export { SiteRow }
+export { Palette }
+export { AssistantWindow } from "assistant.slint";
+export { FindWindow } from "find.slint";
+export { CredentialsWindow, CredentialRow } from "credentials.slint";
+import { CredentialRow, PasswordEdit } from "credentials.slint";
+export { EmailService, EmailLabelRow, EmailMessageRow, EmailAttachmentRow } from "email.slint";
+import { EmailPanel } from "email.slint";
+import { BrowserTabPanel } from "tabs.slint";
+export { TabTreeRow } from "tabs.slint";
+import { TabTreeRow } from "tabs.slint";
+
+export struct HistoryRow { title: string, url: string, date: string }
+export struct SuggestionRow { title: string, url: string }
+export struct DownloadRow { id: int, name: string, path: string, details: string, progress: float, known-size: bool, active: bool, failed: bool }
+
+export component SuggestionsWindow inherits Window {
+    no-frame: true;
+    title: "Suggestions";
+    preferred-width: 420px;
+    preferred-height: 148px;
+    min-width: 220px;
+    min-height: 36px;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    // Fond opaque : une liste flottante doit rester lisible au-dessus de la page.
+    background: Design.dark ? #18222f : #ffffff;
+    in property <[SuggestionRow]> rows;
+    callback choose(string);
+    callback dismiss;
+    public function focus-list() { list-focus.focus(); }
+    VerticalLayout {
+        padding: 4px;
+        spacing: 0px;
+        list-focus := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.dismiss(); return accept; }
+                return reject;
+            }
+            ListView {
+                for row in root.rows: Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    background: touch.has-hover ? Design.hover : transparent;
+                    touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(row.url); } }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 12px;
+                        Text { text: row.title; color: Design.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                        Text { text: row.url; color: Design.muted; overflow: elide; width: 40%; vertical-alignment: center; horizontal-alignment: right; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> foreground;
+    in property <color> accent;
+    callback clicked;
+    width: label-text.preferred-width + 18px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.selected ? root.accent.with-alpha(18%) : touch.has-hover ? root.foreground.with-alpha(10%) : transparent;
+    animate background { duration: Design.lightweight ? 0ms : 150ms; }
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: root.accent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: keys;
+    label-text := Text { text: root.label; color: root.selected ? root.accent : root.foreground; horizontal-alignment: center; vertical-alignment: center; }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { keys.focus(); root.clicked(); } }
+}
+
+component NavButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> foreground;
+    in property <color> hover-background;
+    in property <color> accent;
+    callback clicked;
+    width: 34px;
+    height: 36px;
+    border-radius: 12px;
+    background: touch.has-hover || keys.has-focus ? root.hover-background : transparent;
+    animate background { duration: Design.lightweight ? 0ms : 150ms; }
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: root.accent;
+    opacity: root.enabled ? 1 : 0.3;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { touch.clicked(); } }
+    forward-focus: keys;
+    Image {
+        width: 18px;
+        height: 18px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: root.foreground;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == "\n" || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.clicked(); }
+    }
+    public function focus-button() { keys.focus(); }
+}
+
+export component BrowserWindow inherits Window {
+    title: root.page-title;
+    in property <string> page-title: "SimulNavigator";
+    preferred-width: 1100px;
+    preferred-height: 760px;
+    min-width: 640px;
+    min-height: 420px;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    background: root.surface;
+
+    in-out property <string> address;
+    in-out property <int> engine-index: 0;
+    in property <bool> can-go-back;
+    in property <bool> can-go-forward;
+    in property <bool> loading;
+    in property <bool> has-error;
+    in property <string> status: "Prêt à explorer";
+    in-out property <bool> dark: true;
+    out property <bool> address-focused: address-input.has-focus;
+    in property <bool> toolbar-visible: true;
+    out property <length> toolbar-height: root.toolbar-visible ? 88px : 0px;
+    callback search(string, int);
+    callback address-edited(string);
+    // Position du champ d'adresse, en pixels logiques : la barre de suggestions
+    // s'aligne dessus (même largeur, juste en dessous).
+    out property <length> address-left: address-field.absolute-position.x;
+    out property <length> address-top: address-field.absolute-position.y;
+    out property <length> address-width: address-field.width;
+    out property <length> address-height: address-field.height;
+    callback set-default-browser;
+    in property <string> default-browser-status: "";
+    callback action(int);
+    callback focus-page;
+    callback toggle-theme;
+    in-out property <int> active-tab: 0;
+    in property <[TabTreeRow]> browser-tab-rows;
+    in property <int> browser-tab-count;
+    in property <string> active-browser-tab-name;
+    in property <string> tabs-status;
+    in-out property <bool> tabs-visible: true;
+    out property <length> sidebar-width: root.active-tab == 0 && root.tabs-visible && root.toolbar-visible ? 248px : 0px;
+    callback new-browser-tab;
+    callback add-browser-tab(string);
+    callback activate-browser-tab(int);
+    callback close-browser-tab(int);
+    callback toggle-tab-group(int);
+    callback save-tab-group(int, string);
+    callback delete-tab-group(int);
+    callback move-tab-to-group(int);
+    callback tabs-layout-changed;
+    callback tabs-page-changed;
+    callback open-background-tab(string, string);
+    changed tabs-visible => { root.tabs-layout-changed(); }
+    in property <[HistoryRow]> history-rows;
+    in-out property <string> history-filter;
+    in property <string> history-status;
+    in property <bool> history-enabled: true;
+    in property <string> history-control-status;
+    callback toggle-history;
+    in property <[DownloadRow]> download-rows;
+    in property <int> active-downloads;
+    in property <string> download-status;
+    in-out property <string> download-directory;
+    in property <string> download-directory-status;
+    callback downloads-changed;
+    in-out property <bool> adblock-enabled: true;
+    in-out property <bool> adblock-aggressive: false;
+    in property <int> adblock-blocked-count;
+    in property <string> adblock-status;
+    callback adblock-changed;
+    callback refresh-adblock-lists;
+    callback toggle-adblock;
+    callback toggle-adblock-aggressive;
+    in property <bool> adblock-site-allowed;
+    callback toggle-adblock-site;
+    in property <int> adblock-custom-rules-count;
+    in-out property <string> adblock-custom-lists;
+    callback start-element-picker;
+    callback save-adblock-custom-lists;
+    callback clear-adblock-custom-rules;
+    callback save-download-directory;
+    callback choose-download-directory;
+    callback open-download-directory;
+    callback cancel-download(int);
+    private property <bool> confirm-clear: false;
+    in-out property <string> ai-endpoint;
+    in-out property <string> ai-model;
+    in-out property <string> ai-key;
+    in property <string> settings-status;
+    in property <string> ai-transcript;
+    in-out property <string> ai-prompt;
+    in property <string> ai-status: "Configure le service dans Settings pour commencer.";
+    in property <bool> ai-busy;
+    in property <bool> can-summarize;
+    callback select-tab(int);
+    callback filter-history(string);
+    callback open-history(string);
+    callback clear-history;
+    callback save-settings;
+    callback send-ai(string);
+    callback summarize-page;
+    callback clear-chat;
+    callback ai-result(string, string, bool);
+    callback page-extracted(int, string);
+    in property <bool> is-home: true;
+    in-out property <bool> hide-on-sites: true;
+    in-out property <bool> hide-on-videos: true;
+    in-out property <bool> address-suggestions: true;
+    in-out property <bool> suspend-hidden-pages: false;
+    in-out property <bool> lightweight-ui: false;
+    callback visual-options-changed;
+    changed lightweight-ui => { root.visual-options-changed(); }
+    callback web-fullscreen-changed(bool);
+    callback web-activity-changed;
+    callback web-media-checked(int, string);
+    callback web-suspend-completed(int, bool);
+    callback save-result(string, bool, string);
+    callback ai-view-changed;
+    changed ai-transcript => { root.ai-view-changed(); }
+    changed ai-status => { root.ai-view-changed(); }
+    changed ai-busy => { root.ai-view-changed(); }
+    in property <[SiteRow]> shortcuts;
+    in property <[SiteRow]> recent-sites;
+    in property <string> greeting;
+    in property <string> shortcut-status;
+    callback add-shortcut(string, string) -> bool;
+    in property <string> preferences-status;
+    in property <bool> vault-available;
+    in property <bool> can-use-credentials;
+    in property <bool> has-saved-credentials;
+    in property <[CredentialRow]> credential-rows;
+    in property <string> credentials-status;
+    in-out property <string> credential-filter;
+    in-out property <string> credential-origin;
+    in-out property <string> credential-username;
+    in-out property <string> credential-password;
+    in-out property <int> credential-edit-id;
+    private property <bool> confirm-credential-save;
+    private property <int> confirm-credential-delete;
+    callback show-credentials;
+    callback filter-credentials;
+    callback save-credential;
+    callback import-credentials-csv;
+    callback edit-credential(int);
+    callback delete-credential(int);
+    callback credential-captured(int, int, string);
+    callback credential-filled(int, int, bool);
+    changed credential-filter => { root.filter-credentials(); }
+    private property <int> settings-section: 0;
+    in property <bool> current-site-saved;
+    in property <bool> markdown-page;
+    in property <bool> markdown-rendered;
+    callback toggle-markdown;
+    callback save-preferences;
+    callback save-current-site;
+    callback delete-shortcut(string);
+    changed history-filter => { root.filter-history(root.history-filter); }
+
+    private property <color> surface: Design.surface;
+    private property <color> field: Design.field;
+    private property <color> foreground: Design.foreground;
+    private property <color> muted: Design.muted;
+    private property <color> border: Design.border;
+    private property <color> hover: Design.hover;
+    private property <color> accent: Design.accent;
+
+    public function focus-address() {
+        address-input.focus();
+        address-input.select-all();
+    }
+    public function refocus-address() { address-input.focus(); }
+    public function focus-ai-settings() { root.settings-section = 2; root.select-tab(3); }
+    public function focus-credential-settings() { root.clear-credential-editor(); root.settings-section = 3; root.select-tab(3); }
+    public function clear-credential-editor() { root.credential-origin = ""; root.credential-username = ""; root.credential-password = ""; root.credential-edit-id = 0; root.confirm-credential-save = false; root.confirm-credential-delete = 0; }
+    changed settings-section => { root.clear-credential-editor(); }
+    public function dismiss-address() { dismissed-focus.focus(); }
+    dismissed-focus := FocusScope { width: 0px; height: 0px; }
+    callback ai-context(int, string, string);
+    callback selected-text(int, string);
+    in-out property <bool> ai-shortcut-enabled: true;
+    in-out property <string> ai-shortcut-key: "I";
+    in-out property <bool> find-shortcut-enabled: true;
+    in-out property <string> find-shortcut-key: "F";
+    in-out property <bool> ctrl-navigation: true;
+    in-out property <bool> alt-navigation: true;
+    callback find-page(string, bool);
+    callback find-result(bool);
+
+    AmbientBackground { }
+    toolbar := Rectangle {
+        visible: root.toolbar-visible;
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.toolbar-height;
+        background: Design.panel;
+        Rectangle { y: parent.height - 1px; height: 1px; background: root.border; }
+        HorizontalLayout {
+            x: 16px;
+            y: 7px;
+            height: 24px;
+            width: parent.width - 32px;
+            spacing: 8px;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 7px;
+                background: Design.lightweight ? root.accent : @linear-gradient(135deg, #92d4ff 0%, #7a8efa 100%);
+                Text { text: "N"; color: root.surface; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            if root.width > 1200px: Text { text: "SimulNavigator"; color: root.foreground; font-weight: 600; vertical-alignment: center; }
+            TabButton { label: root.width < 850px ? "Nav." : "Navigateur"; accessible-label: "Navigateur"; selected: root.active-tab == 0; foreground: root.muted; accent: root.accent; clicked => { root.select-tab(0); } }
+            TabButton { label: "Onglets (" + root.browser-tab-count + ")"; selected: root.tabs-visible && root.active-tab == 0; foreground: root.muted; accent: root.accent; clicked => { root.select-tab(0); root.tabs-visible = !root.tabs-visible; } }
+            TabButton { label: root.width < 850px ? "Hist." : "Historique"; accessible-label: "Historique"; selected: root.active-tab == 1; foreground: root.muted; accent: root.accent; clicked => { root.select-tab(1); } }
+            TabButton { label: "Email"; selected: root.active-tab == 5; foreground: root.muted; accent: root.accent; clicked => { root.select-tab(5); } }
+            TabButton { label: (root.width < 850px ? "Téléch." : "Téléchargements") + (root.active-downloads > 0 ? " (" + root.active-downloads + ")" : ""); accessible-label: "Téléchargements" + (root.active-downloads > 0 ? " (" + root.active-downloads + ")" : ""); selected: root.active-tab == 4; foreground: root.muted; accent: root.accent; clicked => { root.select-tab(4); } }
+            TabButton { label: "Settings"; selected: root.active-tab == 3; foreground: root.muted; accent: root.accent; clicked => { root.select-tab(3); } }
+            TabButton { label: "DevTools"; foreground: root.muted; accent: root.accent; clicked => { root.action(6); } }
+            Rectangle { horizontal-stretch: 1; }
+            if root.has-error: Text { text: root.status; color: #f09090; overflow: elide; vertical-alignment: center; max-width: root.width / 3; }
+        }
+        HorizontalLayout {
+            x: 12px;
+            y: 39px;
+            height: 36px;
+            width: parent.width - 24px;
+            spacing: 6px;
+            NavButton { icon: @image-url("icons/back.svg"); label: "Retour (Alt+←)"; enabled: root.can-go-back; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(0); } }
+            NavButton { icon: @image-url("icons/forward.svg"); label: "Avancer (Alt+→)"; enabled: root.can-go-forward; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(1); } }
+            NavButton { icon: @image-url("icons/reload.svg"); label: "Actualiser (F5)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(2); } }
+            NavButton { icon: @image-url("icons/home.svg"); label: "Accueil (Alt+Début)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(3); } }
+            address-field := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 100px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: root.address-focused ? root.accent : root.border;
+                background: Design.lightweight ? root.field : root.field.with-alpha(72%);
+                // Derrière le champ : les marges et l'icône activent aussi la saisie,
+                // sans intercepter les clics ou la sélection dans le texte.
+                TouchArea {
+                    mouse-cursor: text;
+                    clicked => { root.action(4); }
+                }
+                Image { x: 12px; y: 9px; width: 18px; height: 18px; source: @image-url("icons/search.svg"); colorize: root.muted; }
+                Text {
+                    x: 39px;
+                    width: parent.width - 88px;
+                    height: parent.height;
+                    text: "Rechercher ou saisir une adresse…";
+                    color: root.muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    visible: root.address == "";
+                }
+                address-input := TextInput {
+                    x: 39px;
+                    y: 0px;
+                    width: parent.width - 88px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text <=> root.address;
+                    color: root.foreground;
+                    selection-background-color: root.accent;
+                    selection-foreground-color: root.surface;
+                    single-line: true;
+                    accessible-label: "Recherche ou adresse web";
+                    accessible-value <=> root.address;
+                    accessible-action-set-value(value) => { root.address = value; }
+                    edited => { root.address-edited(root.address); }
+                    accepted => { root.search(root.address, root.engine-index); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) { root.focus-page(); return accept; }
+                        return reject;
+                    }
+                }
+                NavButton {
+                    x: parent.width - 38px;
+                    y: 0px;
+                    icon: @image-url("icons/star.svg");
+                    label: root.current-site-saved ? "Site sauvegardé" : "Sauvegarder ce site";
+                    enabled: !root.is-home;
+                    foreground: root.current-site-saved ? #e8bc54 : root.muted;
+                    hover-background: root.hover;
+                    accent: root.accent;
+                    clicked => { root.save-current-site(); }
+                }
+            }
+            if root.markdown-page: NavButton {
+                icon: @image-url("icons/markdown.svg");
+                label: root.markdown-rendered ? "Afficher le code Markdown brut" : "Interpréter ce fichier Markdown";
+                foreground: root.markdown-rendered ? root.accent : root.foreground;
+                hover-background: root.hover;
+                accent: root.accent;
+                clicked => { root.toggle-markdown(); }
+            }
+            NavButton { icon: @image-url("icons/key.svg"); label: "Identifiants de ce site"; enabled: root.vault-available && root.can-use-credentials; foreground: root.has-saved-credentials ? root.accent : root.muted; hover-background: root.hover; accent: root.accent; clicked => { root.show-credentials(); } }
+            // Aucun popup : les fenêtres enfants natives resteraient au-dessus d'un menu Slint.
+            Rectangle {
+                width: 120px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: engine-focus.has-focus ? root.accent : root.border;
+                background: engine-touch.has-hover ? root.hover : root.field;
+                accessible-role: button;
+                accessible-label: "Moteur de recherche : " + (root.engine-index == 1 ? "Bing" : "Google") + " (changer)";
+                accessible-action-default => { engine-touch.clicked(); }
+                forward-focus: engine-focus;
+                Text {
+                    x: 8px;
+                    width: parent.width - 32px;
+                    height: parent.height;
+                    text: root.engine-index == 1 ? "Bing" : "Google";
+                    color: root.foreground;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Image {
+                    x: parent.width - 23px;
+                    y: 11px;
+                    width: 14px;
+                    height: 14px;
+                    source: @image-url("icons/reload.svg");
+                    colorize: root.muted;
+                }
+                engine-focus := FocusScope {
+                    key-pressed(event) => {
+                        if (event.text == "\n" || event.text == " " || event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                            root.engine-index = mod(root.engine-index + 1, 2);
+                            return accept;
+                        }
+                        if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                            root.engine-index = 1 - root.engine-index;
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+                engine-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { engine-focus.focus(); root.engine-index = mod(root.engine-index + 1, 2); }
+                }
+            }
+        }
+        if root.loading: Rectangle {
+            y: parent.height - 2px;
+            height: 2px;
+            width: parent.width;
+            background: root.accent;
+        }
+    }
+    if root.sidebar-width > 0px: BrowserTabPanel {
+        x: 0px;
+        y: root.toolbar-height;
+        width: root.sidebar-width;
+        height: root.height - root.toolbar-height;
+        rows: root.browser-tab-rows;
+        active-name: root.active-browser-tab-name;
+        status: root.tabs-status;
+        surface: Design.panel; foreground: root.foreground; muted: root.muted;
+        accent: root.accent; field: root.field; hover: root.hover; border: root.border;
+        new-tab => { root.new-browser-tab(); }
+        add-tab(address) => { root.add-browser-tab(address); }
+        activate-tab(id) => { root.activate-browser-tab(id); }
+        close-tab(id) => { root.close-browser-tab(id); }
+        toggle-group(id) => { root.toggle-tab-group(id); }
+        save-group(id, name) => { root.save-tab-group(id, name); }
+        delete-group(id) => { root.delete-tab-group(id); }
+        move-to-group(id) => { root.move-tab-to-group(id); }
+    }
+    // WebView2 est masquée lorsque l'un des panneaux Slint est ouvert.
+    if root.active-tab == 0 && root.is-home: HomePanel {
+        x: root.sidebar-width;
+        y: root.toolbar-height;
+        height: root.height - root.toolbar-height;
+        width: root.width - root.sidebar-width;
+        greeting: root.greeting; recent: root.recent-sites; shortcuts: root.shortcuts;
+        history-enabled: root.history-enabled; shortcut-status: root.shortcut-status;
+        open-url(url) => { root.open-history(url); }
+        delete-shortcut(url) => { root.delete-shortcut(url); }
+        add-shortcut(name, url) => { return root.add-shortcut(name, url); }
+    }
+    if root.active-tab == 1: Rectangle {
+        y: root.toolbar-height;
+        height: root.height - root.toolbar-height;
+        width: root.width;
+        background: transparent;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text { text: "Historique de navigation"; color: root.foreground; font-size: 24px; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 12px;
+                LineEdit { text <=> root.history-filter; placeholder-text: "Filtrer par titre ou adresse…"; accessible-label: "Filtrer l'historique"; }
+                Button { text: "Effacer l'historique"; clicked => { root.confirm-clear = true; } }
+            }
+            Rectangle {
+                visible: root.confirm-clear;
+                height: root.confirm-clear ? 32px : 0px;
+                clip: true;
+                vertical-stretch: 0;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Supprimer toutes les entrées ?"; color: root.foreground; vertical-alignment: center; }
+                    Button { text: "Confirmer la suppression"; clicked => { root.clear-history(); root.confirm-clear = false; } }
+                    Button { text: "Annuler"; clicked => { root.confirm-clear = false; } }
+                }
+            }
+            Text { text: root.history-status; color: root.muted; wrap: word-wrap; }
+            if root.history-rows.length == 0: Text { text: root.history-filter == "" ? "Aucune page visitée pour le moment." : "Aucun résultat pour ce filtre."; color: root.muted; }
+            ListView {
+                viewport-width: self.visible-width;
+                    for entry in root.history-rows: Rectangle {
+                        height: 78px;
+                        border-radius: 14px;
+                        border-width: 1px; border-color: root.border;
+                        background: Design.panel;
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                spacing: 3px;
+                                Text { text: entry.title; color: root.foreground; font-weight: 600; overflow: elide; }
+                                Text { text: entry.url; color: root.accent; overflow: elide; }
+                                Text { text: entry.date; color: root.muted; font-size: 11px; }
+                            }
+                            Button { text: "Ouvrir"; accessible-label: "Ouvrir " + entry.url; clicked => { root.open-history(entry.url); } }
+                        }
+                    }
+            }
+        }
+    }
+    if root.active-tab == 4: Rectangle {
+        y: root.toolbar-height;
+        height: root.height - root.toolbar-height;
+        width: root.width;
+        background: transparent;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text { text: "Téléchargements"; color: root.foreground; font-size: 24px; font-weight: 600; }
+            Text { text: "Dossier de destination"; color: root.foreground; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 10px;
+                LineEdit { text <=> root.download-directory; accessible-label: "Dossier des téléchargements"; placeholder-text: "Chemin du dossier…"; }
+                Button { text: "Parcourir…"; clicked => { root.choose-download-directory(); } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Button { text: "Enregistrer le dossier"; clicked => { root.save-download-directory(); } }
+                Button { text: "Ouvrir le dossier"; clicked => { root.open-download-directory(); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.download-directory-status != "": Text { text: root.download-directory-status; color: root.accent; wrap: word-wrap; }
+            Text { text: root.download-status; color: root.muted; wrap: word-wrap; }
+            if root.download-rows.length == 0: Text { text: "Aucun téléchargement pour cette session."; color: root.muted; }
+            ListView {
+                viewport-width: self.visible-width;
+                    for entry in root.download-rows: Rectangle {
+                        height: 110px;
+                        border-radius: 14px;
+                        border-width: 1px; border-color: root.border;
+                        background: Design.panel;
+                        HorizontalLayout {
+                            padding: 14px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                Text { text: entry.name; color: root.foreground; font-weight: 600; overflow: elide; }
+                                Text { text: entry.path; color: root.muted; font-size: 11px; overflow: elide; }
+                                Text { text: entry.details; accessible-label: entry.name + " : " + entry.details; color: entry.failed ? #f09090 : root.accent; overflow: elide; }
+                                Rectangle {
+                                    height: 5px;
+                                    border-radius: 3px;
+                                    background: root.border;
+                                    Rectangle { height: parent.height; width: parent.width * (entry.known-size ? entry.progress : entry.active ? 0.15 : 0); border-radius: 3px; background: entry.failed ? #f09090 : root.accent; }
+                                }
+                            }
+                            if entry.active: Button { text: "Annuler"; accessible-label: "Annuler " + entry.name; clicked => { root.cancel-download(entry.id); } }
+                        }
+                    }
+            }
+        }
+    }
+    if root.active-tab == 5: EmailPanel {
+        y: root.toolbar-height;
+        width: root.width;
+        height: root.height - root.toolbar-height;
+    }
+    if root.active-tab == 3: Rectangle {
+        y: root.toolbar-height;
+        height: root.height - root.toolbar-height;
+        width: root.width;
+        background: transparent;
+        ScrollView {
+            width: parent.width;
+            height: parent.height;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Button { text: "Général"; clicked => { root.settings-section = 0; } }
+                    Button { text: "Vidéos"; clicked => { root.settings-section = 1; } }
+                    Button { text: "Intégration IA"; clicked => { root.settings-section = 2; } }
+                    Button { text: "Mots de passe"; clicked => { root.clear-credential-editor(); root.settings-section = 3; } }
+                }
+                if root.settings-section == 0: Rectangle {
+                    height: root.settings-section == 0 ? general-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    general-settings := VerticalLayout {
+                    spacing: 14px;
+                    Text { text: "Bloqueur de publicités"; color: root.foreground; font-size: 22px; }
+                    Text { text: root.adblock-enabled ? "Actif : publicités et traceurs tiers connus bloqués (EasyList, EasyPrivacy, Liste FR, filtres uBlock, Quick fixes et Unbreak). Le bouton ci-dessous agit immédiatement, sans « Enregistrer »." : "Désactivé : aucune requête n'est filtrée. Le bouton ci-dessous agit immédiatement, sans « Enregistrer »."; color: root.muted; wrap: word-wrap; }
+                    Button { text: root.adblock-enabled ? "Désactiver le bloqueur de publicités" : "Activer le bloqueur de publicités"; clicked => { root.toggle-adblock(); } }
+                    Text { text: root.adblock-aggressive ? "Mode renforcé activé : les publicités servies par le site lui-même sont aussi bloquées (risque de casser certains sites)." : "Mode renforcé désactivé : les publicités servies par le site lui-même ne sont pas bloquées en réseau."; color: root.muted; wrap: word-wrap; }
+                    Button { text: root.adblock-aggressive ? "Désactiver le mode renforcé" : "Activer le mode renforcé"; clicked => { root.toggle-adblock-aggressive(); } }
+                    if root.adblock-status != "": Text { text: root.adblock-status; color: root.accent; wrap: word-wrap; }
+                    Text { text: root.adblock-blocked-count + " requête(s) bloquée(s) sur la page courante (compteur réseau, hors masquage d'éléments)."; color: root.muted; wrap: word-wrap; }
+                    Button { text: root.adblock-site-allowed ? "Réactiver le bloqueur pour le site actuel" : "Désactiver le bloqueur pour le site actuel"; clicked => { root.toggle-adblock-site(); } }
+                    Button { text: "Masquer un élément de la page (cliquer pour choisir)"; clicked => { root.start-element-picker(); } }
+                    Text { text: "Règles personnalisées enregistrées : " + root.adblock-custom-rules-count + "."; color: root.muted; wrap: word-wrap; }
+                    Button { text: "Effacer mes règles personnalisées"; clicked => { root.clear-adblock-custom-rules(); } }
+                    Text { text: "Listes personnalisées (une adresse complète par ligne, https uniquement) :"; color: root.muted; wrap: word-wrap; }
+                    TextEdit { text <=> root.adblock-custom-lists; height: 72px; }
+                    Button { text: "Enregistrer les listes personnalisées"; clicked => { root.save-adblock-custom-lists(); } }
+                    Button { text: "Mettre à jour les listes maintenant"; clicked => { root.refresh-adblock-lists(); } }
+                    Text { text: "Bloqueur intégré : supprime l'essentiel des publicités et traceurs tiers, avec les scriptlets uBlock (règles YouTube incluses). Certaines publicités servies par les sites eux-mêmes, intégrées aux vidéos ou contournant les listes peuvent rester ; YouTube modifie régulièrement ses défenses. Si un site ne fonctionne plus, désactivez le bloqueur avec le bouton ci-dessus, puis actualisez la page."; color: root.muted; wrap: word-wrap; }
+                    Text { text: "Historique de navigation"; color: root.foreground; font-size: 22px; }
+                    Text { text: root.history-enabled ? "Actif : les pages visitées sont enregistrées." : "En pause : aucune nouvelle page n'est enregistrée."; color: root.muted; wrap: word-wrap; }
+                    Button { text: root.history-enabled ? "Mettre l'historique en pause" : "Activer l'historique"; clicked => { root.toggle-history(); } }
+
+                    if root.history-control-status != "": Text { text: root.history-control-status; color: root.accent; wrap: word-wrap; }
+                    Text { text: "Barre de navigation sur les sites"; color: root.foreground; font-size: 22px; }
+                    CheckBox { text: "Masquer automatiquement la barre sur les sites"; checked <=> root.hide-on-sites; }
+                    CheckBox { text: "Afficher les suggestions sous la barre d'adresse"; checked <=> root.address-suggestions; }
+                    CheckBox { text: "Suspendre les pages cachées après 10 secondes"; checked <=> root.suspend-hidden-pages; }
+
+
+                    Text { text: "Raccourci vers l'assistant"; color: root.foreground; font-size: 18px; font-weight: 600; }
+                    CheckBox { text: "Ouvrir l'IA avec le texte sélectionné"; checked <=> root.ai-shortcut-enabled; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Ctrl +"; color: root.foreground; vertical-alignment: center; }
+                        LineEdit { text <=> root.ai-shortcut-key; accessible-label: "Lettre du raccourci IA"; placeholder-text: "I"; enabled: root.ai-shortcut-enabled; }
+                    }
+
+                    CheckBox { text: "Activer la recherche dans la page"; checked <=> root.find-shortcut-enabled; }
+                    HorizontalLayout { spacing: 10px; Text { text: "Ctrl +"; color: root.foreground; vertical-alignment: center; } LineEdit { text <=> root.find-shortcut-key; placeholder-text: "F"; accessible-label: "Lettre du raccourci recherche"; enabled: root.find-shortcut-enabled; } }
+                    CheckBox { text: "Ctrl + ← / → : page précédente / suivante"; checked <=> root.ctrl-navigation; }
+                    CheckBox { text: "Alt + ← / → : page précédente / suivante"; checked <=> root.alt-navigation; }
+                    Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
+                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
+                    Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
+                    CheckBox { text: "Interface légère (moins d'effets et d'animations)"; checked <=> root.lightweight-ui; }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: root.dark ? "Activer le thème clair" : "Activer le thème sombre"; clicked => { root.toggle-theme(); } }
+                    }
+                    Text { text: "Navigateur"; color: root.foreground; font-size: 22px; }
+                    Button { text: "Définir SimulNavigator par défaut"; accessible-label: "Enregistrer SimulNavigator comme navigateur par défaut et ouvrir les paramètres Windows"; clicked => { root.set-default-browser(); } }
+                    if root.default-browser-status != "": Text { text: root.default-browser-status; color: root.accent; wrap: word-wrap; }
+                    }
+                }
+                if root.settings-section == 1: Rectangle {
+                    height: root.settings-section == 1 ? video-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    video-settings := VerticalLayout {
+                    spacing: 14px;
+                    Text { text: "Vidéos en plein écran"; color: root.foreground; font-size: 22px; }
+                    CheckBox { text: "Masquer automatiquement la barre en plein écran"; checked <=> root.hide-on-videos; }
+
+                    Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
+                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
+                    }
+                }
+                if root.settings-section == 3: Rectangle {
+                    height: root.settings-section == 3 ? credential-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    credential-settings := VerticalLayout {
+                    spacing: 12px;
+                    Text { text: "Mots de passe et identifiants"; color: root.foreground; font-size: 24px; font-weight: 600; }
+
+                    Text { text: root.credential-edit-id == 0 ? "Ajouter un identifiant" : "Modifier le mot de passe"; color: root.foreground; font-weight: 600; }
+                    LineEdit { text <=> root.credential-origin; placeholder-text: "https://exemple.com"; accessible-label: "Site de l'identifiant"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
+                    LineEdit { text <=> root.credential-username; placeholder-text: "Identifiant / adresse e-mail"; accessible-label: "Identifiant du coffre"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
+                    PasswordEdit { text <=> root.credential-password; accessible-label: "Mot de passe du coffre"; enabled: root.vault-available; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "Sauvegarder l'identifiant"; enabled: root.vault-available && root.credential-origin != "" && root.credential-username != "" && root.credential-password != ""; clicked => { root.confirm-credential-save = true; } }
+                        Button { text: "Nouvel identifiant"; enabled: root.vault-available; clicked => { root.clear-credential-editor(); } }
+                        Button { text: "Importer un CSV…"; accessible-label: "Importer des mots de passe depuis un fichier CSV Edge ou Chrome"; enabled: root.vault-available; clicked => { root.import-credentials-csv(); } }
+                    }
+                    Rectangle {
+                        visible: root.confirm-credential-save;
+                        height: root.confirm-credential-save ? save-confirmation.min-height : 0px;
+                        clip: true;
+                        vertical-stretch: 0;
+                        save-confirmation := VerticalLayout {
+                            spacing: 8px;
+                            Text { text: "Enregistrer " + root.credential-username + " pour " + root.credential-origin + " ? Le mot de passe existant pour ce compte sera remplacé."; color: root.foreground; wrap: word-wrap; }
+                            HorizontalLayout { spacing: 10px; Button { text: "Confirmer la sauvegarde"; enabled: root.vault-available; clicked => { root.save-credential(); root.confirm-credential-save = false; } } Button { text: "Annuler la sauvegarde"; clicked => { root.clear-credential-editor(); } } }
+                        }
+                    }
+                    Text { text: root.credentials-status; color: root.accent; wrap: word-wrap; }
+                    LineEdit { text <=> root.credential-filter; placeholder-text: "Filtrer par site ou identifiant…"; accessible-label: "Filtrer les identifiants"; }
+                    Rectangle {
+                        visible: root.confirm-credential-delete != 0;
+                        height: root.confirm-credential-delete != 0 ? delete-confirmation.min-height : 0px;
+                        clip: true;
+                        vertical-stretch: 0;
+                        delete-confirmation := VerticalLayout {
+                            spacing: 8px;
+                            Text { text: "Supprimer cet identifiant du coffre ?"; color: root.foreground; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Button { text: "Confirmer la suppression de l'identifiant"; clicked => { root.delete-credential(root.confirm-credential-delete); root.confirm-credential-delete = 0; } }
+                                Button { text: "Annuler la suppression"; clicked => { root.confirm-credential-delete = 0; } }
+                            }
+                        }
+                    }
+                    if root.credential-rows.length == 0: Text { text: "Aucun identifiant enregistré ou correspondant au filtre."; color: root.muted; }
+                    ListView {
+                    height: 320px;
+                    viewport-width: self.visible-width;
+                    for entry in root.credential-rows: Rectangle {
+                        height: 84px; border-radius: 10px; background: root.field;
+                        HorizontalLayout {
+                            padding: 12px; spacing: 10px;
+                            VerticalLayout { spacing: 4px; horizontal-stretch: 1; Text { text: entry.origin; color: root.accent; overflow: elide; } Text { text: entry.username; color: root.foreground; overflow: elide; } }
+                            Button { text: "Modifier"; accessible-label: "Modifier " + entry.username + " sur " + entry.origin; clicked => { root.edit-credential(entry.id); } }
+                             Button { text: "Supprimer"; accessible-label: "Supprimer " + entry.username + " sur " + entry.origin; clicked => { root.confirm-credential-delete = entry.id; } }
+                         }
+                     }
+                    }
+                }
+                }
+                if root.settings-section == 2: Rectangle {
+                    height: root.settings-section == 2 ? ai-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    ai-settings := VerticalLayout {
+                spacing: 14px;
+                Text { text: "Settings · Intégration IA"; color: root.foreground; font-size: 24px; font-weight: 600; }
+
+                Text { text: "Endpoint personnalisé"; color: root.foreground; }
+                LineEdit { text <=> root.ai-endpoint; placeholder-text: "https://api.openai.com/v1"; accessible-label: "Endpoint IA"; }
+
+                Text { text: "Modèle"; color: root.foreground; }
+                LineEdit { text <=> root.ai-model; placeholder-text: "Nom du modèle proposé par ton service"; accessible-label: "Modèle IA"; }
+                Text { text: "Clé API"; color: root.foreground; }
+                LineEdit { text <=> root.ai-key; input-type: password; placeholder-text: "Facultative pour un service local"; accessible-label: "Clé API IA"; }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    Button { text: "Enregistrer les paramètres"; enabled: !root.ai-busy; clicked => { root.save-settings(); } }
+                    Button { text: "Ouvrir l'assistant"; clicked => { root.select-tab(2); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text { text: root.settings-status; color: root.accent; wrap: word-wrap; }
+                Rectangle { min-height: 12px; vertical-stretch: 1; }
+                    }
+                }
+            }
+        }
+    }
+}

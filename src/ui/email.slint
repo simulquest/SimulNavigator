@@ -1,0 +1,341 @@
+import { ComboBox, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
+import { Design, DesignButton as Button } from "design.slint";
+
+export struct EmailLabelRow { id: string, name: string, applied: bool }
+export struct EmailMessageRow { id: string, subject: string, from: string, date: string, snippet: string, unread: bool }
+export struct EmailAttachmentRow { index: int, name: string, size: string }
+export global EmailService {
+    in property <bool> available;
+    in property <bool> configured;
+    in property <bool> busy;
+    in property <bool> connecting;
+    in property <[string]> accounts;
+    in property <string> account;
+    in-out property <int> account-index;
+    in property <string> status: "Importez un client OAuth Google pour connecter un compte.";
+    in property <string> folder: "INBOX";
+    in-out property <string> query;
+    in property <[EmailLabelRow]> labels;
+    in property <[EmailMessageRow]> messages;
+    in property <bool> next-page;
+    in property <bool> previous-page;
+    in property <bool> viewing;
+    in property <string> mail-subject;
+    in property <string> mail-metadata;
+    in property <string> mail-body;
+    in property <bool> mail-unread;
+    in property <bool> mail-starred;
+    in property <bool> mail-trash;
+    in property <bool> mail-spam;
+    in property <bool> mail-draft;
+    in property <[EmailAttachmentRow]> attachments;
+    in property <bool> composing;
+    in-out property <bool> dirty;
+    in-out property <string> to;
+    in-out property <string> cc;
+    in-out property <string> bcc;
+    in-out property <string> subject;
+    in-out property <string> body;
+    in property <string> draft-id;
+    in property <[EmailAttachmentRow]> compose-attachments;
+    in-out property <string> label-name;
+    callback import-config;
+    callback connect;
+    callback cancel-connect;
+    callback remove-account;
+    callback choose-account(string);
+    callback choose-folder(string);
+    callback refresh;
+    callback page(bool);
+    callback open-mail(string);
+    callback mail-action(int);
+    callback compose(int);
+    callback save-draft;
+    callback send;
+    callback discard;
+    callback add-attachment;
+    callback remove-attachment(int);
+    callback download-attachment(int);
+    callback label-action(int, string);
+    callback worker-completed;
+}
+
+// Séparer les vues limite la taille des constructeurs Slint, notamment en debug.
+component EmailMessageList inherits Rectangle {
+    in-out property <int> confirmation;
+    private property <bool> ready: !EmailService.busy && EmailService.account != "";
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: EmailService.folder == "INBOX" ? "Boîte de réception" : EmailService.folder == "SENT" ? "Envoyés" : EmailService.folder == "DRAFT" ? "Brouillons" : EmailService.folder == "TRASH" ? "Corbeille" : EmailService.folder == "ARCHIVE" ? "Archives" : "Messages"; color: Design.foreground; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit { text <=> EmailService.query; placeholder-text: "Recherche Gmail : from:, subject:, has:attachment…"; accessible-label: "Recherche Email"; enabled: root.ready; accepted => { EmailService.refresh(); } }
+            Button { text: "Rechercher / Actualiser"; enabled: root.ready; clicked => { EmailService.refresh(); } }
+        }
+        if EmailService.messages.length == 0: Text { text: EmailService.busy ? "Chargement…" : "Aucun message chargé ou correspondant à la recherche."; color: Design.foreground; wrap: word-wrap; }
+        ScrollView {
+            VerticalLayout {
+                spacing: 6px;
+                for message in EmailService.messages: Rectangle {
+                    height: 95px; background: Design.panel; border-radius: 14px;
+                    border-width: 1px; border-color: Design.border;
+                    HorizontalLayout {
+                        padding: 10px; spacing: 8px;
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text { text: (message.unread ? "● " : "") + (message.subject == "" ? "(Sans objet)" : message.subject); color: Design.foreground; font-weight: message.unread ? 700 : 400; overflow: elide; }
+                            Text { text: message.from + " · " + message.date; color: Design.muted; overflow: elide; font-size: 11px; }
+                            Text { text: message.snippet; color: Design.muted; overflow: elide; }
+                        }
+                        Button { text: "Ouvrir"; accessible-label: "Ouvrir Email " + message.subject; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.open-mail(message.id); } }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: "Page précédente"; enabled: root.ready && EmailService.previous-page; clicked => { EmailService.page(false); } }
+            Button { text: "Page suivante"; enabled: root.ready && EmailService.next-page; clicked => { EmailService.page(true); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}
+
+component EmailMessageView inherits Rectangle {
+    in-out property <int> confirmation;
+    private property <bool> ready: !EmailService.busy && EmailService.account != "";
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Retour aux messages"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.mail-action(0); } }
+            if !EmailService.mail-draft: Button { text: "Répondre"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.compose(1); } }
+            if !EmailService.mail-draft: Button { text: "À tous"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.compose(2); } }
+            if !EmailService.mail-draft: Button { text: "Transférer"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.compose(3); } }
+            if EmailService.mail-draft: Button { text: "Modifier le brouillon"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.compose(4); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            if !EmailService.mail-draft: Button { text: EmailService.mail-unread ? "Marquer lu" : "Marquer non lu"; enabled: root.ready; clicked => { EmailService.mail-action(1); } }
+            if !EmailService.mail-draft: Button { text: EmailService.mail-starred ? "Retirer favori" : "Favori"; enabled: root.ready; clicked => { EmailService.mail-action(2); } }
+            if !EmailService.mail-draft: Button { text: "Archiver"; enabled: root.ready; clicked => { EmailService.mail-action(5); } }
+            if !EmailService.mail-draft: Button { text: EmailService.mail-spam ? "Non-spam" : "Spam"; enabled: root.ready; clicked => { EmailService.mail-action(6); } }
+            Button { text: EmailService.mail-draft ? "Supprimer le brouillon" : EmailService.mail-trash ? "Restaurer" : "Corbeille"; enabled: root.ready; clicked => { if EmailService.mail-draft { root.confirmation = 3; } else if EmailService.mail-trash { EmailService.mail-action(4); } else { root.confirmation = 2; } } }
+        }
+        Text { text: EmailService.mail-subject; color: Design.foreground; font-size: 20px; wrap: word-wrap; }
+        Text { text: EmailService.mail-metadata; color: Design.muted; wrap: word-wrap; font-size: 12px; }
+        ScrollView {
+            max-height: 95px;
+            VerticalLayout {
+                spacing: 4px;
+                for attachment in EmailService.attachments: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: attachment.name + " · " + attachment.size; color: Design.foreground; overflow: elide; }
+                    Button { text: "Enregistrer…"; accessible-label: "Enregistrer la pièce jointe " + attachment.name; enabled: root.ready; clicked => { EmailService.download-attachment(attachment.index); } }
+                }
+            }
+        }
+        TextEdit { text: EmailService.mail-body; read-only: true; accessible-label: "Contenu de l'email"; wrap: word-wrap; }
+        if EmailService.labels.length > 0 && !EmailService.mail-draft: ScrollView {
+            max-height: 80px;
+            VerticalLayout {
+                spacing: 3px;
+                for label in EmailService.labels: Button { text: (label.applied ? "Retirer : " : "Ajouter : ") + label.name; enabled: root.ready; clicked => { EmailService.label-action(3, label.id); } }
+            }
+        }
+    }
+}
+
+component EmailMailbox inherits Rectangle {
+    in-out property <int> confirmation;
+    private property <string> label-id;
+    private property <bool> manage-labels;
+    private property <bool> ready: !EmailService.busy && EmailService.account != "";
+    HorizontalLayout {
+        spacing: 12px;
+        Rectangle {
+            width: 180px; horizontal-stretch: 0;
+            background: Design.panel; border-radius: 14px;
+            border-width: 1px; border-color: Design.border;
+            ScrollView {
+                width: parent.width; height: parent.height;
+                VerticalLayout {
+                    spacing: 6px;
+                    Button { text: "Nouveau message"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.compose(0); } }
+                    Button { text: "Boîte de réception"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("INBOX"); } }
+                    Button { text: "Envoyés"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("SENT"); } }
+                    Button { text: "Brouillons"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("DRAFT"); } }
+                    Button { text: "Favoris"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("STARRED"); } }
+                    Button { text: "Archives"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("ARCHIVE"); } }
+                    Button { text: "Tous les messages"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("ALL"); } }
+                    Button { text: "Spam"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("SPAM"); } }
+                    Button { text: "Corbeille"; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder("TRASH"); } }
+                    Text { text: "Libellés personnels"; color: Design.foreground; font-weight: 600; }
+                    for label in EmailService.labels: Button { text: label.name; enabled: root.ready; clicked => { root.confirmation = 0; EmailService.choose-folder(label.id); } }
+                    Button { text: "Gérer les libellés"; enabled: root.ready; clicked => { root.manage-labels = !root.manage-labels; } }
+                    Button { text: "Retirer ce compte"; enabled: root.ready; clicked => { root.confirmation = 1; } }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                visible: root.confirmation != 0;
+                height: root.confirmation != 0 ? mail-confirmation.min-height : 0px;
+                clip: true; vertical-stretch: 0;
+                mail-confirmation := VerticalLayout {
+                    spacing: 6px;
+                    Text { text: root.confirmation == 1 ? "Retirer ce compte localement ? Aucun email ne sera supprimé. Révoquez l'accès dans votre compte Google si nécessaire." : root.confirmation == 2 ? "Déplacer ce message dans la corbeille ?" : root.confirmation == 3 ? "Supprimer définitivement ce brouillon Gmail ?" : "Supprimer ce libellé ? Les messages seront conservés."; color: Design.foreground; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Confirmer"; enabled: root.ready; clicked => { if root.confirmation == 1 { EmailService.remove-account(); } else if root.confirmation == 2 { EmailService.mail-action(3); } else if root.confirmation == 3 { EmailService.mail-action(7); } else { EmailService.label-action(2, root.label-id); } root.confirmation = 0; } }
+                        Button { text: "Annuler"; clicked => { root.confirmation = 0; } }
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.manage-labels;
+                height: root.manage-labels ? 200px : 0px;
+                clip: true; vertical-stretch: 0;
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { text <=> EmailService.label-name; placeholder-text: "Nom du libellé"; accessible-label: "Nom du libellé Email"; enabled: root.ready; }
+                        Button { text: "Créer un libellé"; enabled: root.ready; clicked => { EmailService.label-action(0, ""); } }
+                        Button { text: "Fermer les libellés"; clicked => { root.manage-labels = false; } }
+                    }
+                    ScrollView {
+                        max-height: 150px;
+                        VerticalLayout {
+                            spacing: 4px;
+                            for label in EmailService.labels: HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: label.name; color: Design.foreground; overflow: elide; }
+                                Button { text: "Renommer"; accessible-label: "Renommer le libellé " + label.name; enabled: root.ready; clicked => { EmailService.label-action(1, label.id); } }
+                                Button { text: "Supprimer"; accessible-label: "Supprimer le libellé " + label.name; enabled: root.ready; clicked => { root.label-id = label.id; root.confirmation = 4; } }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                min-width: 0px; min-height: 0px; vertical-stretch: 1;
+                if !EmailService.viewing: Rectangle {
+                    width: parent.width; height: parent.height; clip: true;
+                    EmailMessageList { width: parent.width; height: parent.height; confirmation <=> root.confirmation; }
+                }
+                if EmailService.viewing: Rectangle {
+                    width: parent.width; height: parent.height; clip: true;
+                    EmailMessageView { width: parent.width; height: parent.height; confirmation <=> root.confirmation; }
+                }
+            }
+        }
+    }
+}
+
+component EmailAddressFields inherits Rectangle {
+    in-out property <int> confirmation;
+    VerticalLayout {
+        spacing: 8px;
+        LineEdit { text <=> EmailService.to; placeholder-text: "À : adresses séparées par des virgules"; accessible-label: "Destinataires Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit { text <=> EmailService.cc; placeholder-text: "Cc"; accessible-label: "Copie Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+            LineEdit { text <=> EmailService.bcc; placeholder-text: "Cci"; accessible-label: "Copie cachée Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+        }
+    }
+}
+
+component EmailComposer inherits Rectangle {
+    in-out property <int> confirmation;
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: "Expéditeur : " + EmailService.account + (EmailService.dirty ? " · Modifications non sauvegardées" : " · Brouillon sauvegardé"); color: Design.foreground; wrap: word-wrap; }
+        EmailAddressFields { confirmation <=> root.confirmation; vertical-stretch: 0; }
+        LineEdit { text <=> EmailService.subject; placeholder-text: "Objet"; accessible-label: "Objet Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+        TextEdit { text <=> EmailService.body; accessible-label: "Message Email"; enabled: !EmailService.busy; wrap: word-wrap; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+        ScrollView {
+            max-height: 100px;
+            VerticalLayout {
+                spacing: 4px;
+                for attachment in EmailService.compose-attachments: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: attachment.name + " · " + attachment.size; color: Design.foreground; overflow: elide; }
+                    Button { text: "Retirer"; accessible-label: "Retirer la pièce jointe " + attachment.name; enabled: !EmailService.busy; clicked => { EmailService.remove-attachment(attachment.index); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Button { text: "Pièce jointe…"; enabled: !EmailService.busy; clicked => { EmailService.add-attachment(); } }
+            Button { text: "Sauvegarder le brouillon"; enabled: !EmailService.busy; clicked => { root.confirmation = 0; EmailService.save-draft(); } }
+            Button { text: "Envoyer"; enabled: !EmailService.busy; clicked => { root.confirmation = 5; } }
+            Button { text: "Fermer le message"; enabled: !EmailService.busy; clicked => { if EmailService.dirty { root.confirmation = 6; } else { EmailService.discard(); } } }
+        }
+        Rectangle {
+            visible: root.confirmation == 5 || root.confirmation == 6;
+            height: root.confirmation == 5 || root.confirmation == 6 ? compose-confirmation.min-height : 0px;
+            clip: true; vertical-stretch: 0;
+            compose-confirmation := VerticalLayout {
+                spacing: 6px;
+                Text { text: root.confirmation == 5 ? "Envoyer depuis " + EmailService.account + " vers " + EmailService.to + " · Cc : " + EmailService.cc + " · Cci : " + EmailService.bcc + " ?" : "Fermer sans sauvegarder les modifications ? Le dernier brouillon déjà sauvegardé dans Gmail sera conservé."; color: Design.foreground; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: root.confirmation == 5 ? "Confirmer l'envoi" : "Abandonner les modifications"; enabled: !EmailService.busy; clicked => { if root.confirmation == 5 { EmailService.send(); } else { EmailService.discard(); } root.confirmation = 0; } }
+                    Button { text: "Annuler"; clicked => { root.confirmation = 0; } }
+                }
+            }
+        }
+    }
+}
+
+export component EmailPanel inherits Rectangle {
+    background: transparent;
+    private property <int> confirmation;
+    VerticalLayout {
+        padding: 24px; spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Email · Gmail"; color: Design.foreground; font-size: 23px; font-weight: 600; }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Configurer Google…"; enabled: EmailService.available && !EmailService.busy && !EmailService.composing; clicked => { EmailService.import-config(); } }
+            Button { text: "Connecter Google"; enabled: EmailService.available && EmailService.configured && !EmailService.busy && !EmailService.composing; clicked => { EmailService.connect(); } }
+            if EmailService.connecting: Button { text: "Annuler la connexion"; clicked => { EmailService.cancel-connect(); } }
+        }
+        Rectangle {
+            visible: EmailService.accounts.length > 0;
+            height: EmailService.accounts.length > 0 ? accounts-row.min-height : 0px;
+            clip: true; vertical-stretch: 0;
+            accounts-row := HorizontalLayout {
+                spacing: 6px;
+                ComboBox { model: EmailService.accounts; current-index <=> EmailService.account-index; enabled: !EmailService.busy && !EmailService.composing; accessible-label: "Comptes Google Email"; selected(account) => { root.confirmation = 0; EmailService.choose-account(account); } }
+                Button { text: "Ouvrir ce compte"; enabled: !EmailService.busy && !EmailService.composing; clicked => { root.confirmation = 0; EmailService.choose-account(EmailService.accounts[EmailService.account-index]); } }
+                Text { text: EmailService.account; color: Design.accent; overflow: elide; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+        Text { text: EmailService.status; color: Design.muted; wrap: word-wrap; }
+        // Les données et brouillons sont dans EmailService ; seules les vues utiles sont construites.
+        Rectangle {
+            min-width: 0px; min-height: 0px; vertical-stretch: 1;
+            if EmailService.account == "": Rectangle {
+                width: parent.width; height: parent.height; clip: true;
+                VerticalLayout {
+                    spacing: 12px;
+
+                    Text { text: "1. Activez l'API Gmail dans Google Cloud.\n2. Créez un client OAuth « Application de bureau » et téléchargez son JSON.\n3. Importez-le avec Configurer Google, puis Connecter Google.\nEn mode Test, ajoutez chaque adresse à la liste des utilisateurs de test. Guide détaillé : docs/gmail-setup.md."; color: Design.foreground; wrap: word-wrap; }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+            if EmailService.account != "" && !EmailService.composing: Rectangle {
+                width: parent.width; height: parent.height; clip: true;
+                EmailMailbox { width: parent.width; height: parent.height; confirmation <=> root.confirmation; }
+            }
+            if EmailService.composing: Rectangle {
+                width: parent.width; height: parent.height; clip: true;
+                EmailComposer { width: parent.width; height: parent.height; confirmation <=> root.confirmation; }
+            }
+        }
+    }
+}

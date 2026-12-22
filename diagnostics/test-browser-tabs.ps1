@@ -1,0 +1,230 @@
+param([string]$ExecutablePath = '')
+
+# Profil isolé et serveur local avec compteur de requêtes : aucun service externe.
+# Les messages clavier éventuels ciblent uniquement la fenêtre du navigateur de test.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type @'
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class BrowserTabsTest {
+    static TcpListener server;
+    static volatile bool stopped;
+    static ConcurrentDictionary<string,int> requests = new ConcurrentDictionary<string,int>();
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hwnd, EnumProc callback, IntPtr data);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    struct RECT { public int Left, Top, Right, Bottom; }
+    public delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+    public static int Webviews(IntPtr hwnd) {
+        int count=0;
+        EnumChildWindows(hwnd, delegate(IntPtr child, IntPtr data) {
+            var text=new StringBuilder(256); GetClassName(child,text,text.Capacity);
+            if (text.ToString()=="WRY_WEBVIEW") count++;
+            return true;
+        }, IntPtr.Zero);
+        return count;
+    }
+    public static int WebviewLeft(IntPtr hwnd) {
+        int left=-1;
+        EnumChildWindows(hwnd, delegate(IntPtr child, IntPtr data) {
+            var text=new StringBuilder(256); GetClassName(child,text,text.Capacity);
+            RECT rect;
+            if (text.ToString()=="WRY_WEBVIEW" && GetWindowRect(child,out rect)) left=rect.Left;
+            return true;
+        }, IntPtr.Zero);
+        return left;
+    }
+    public static int Count(string route) { int count; return requests.TryGetValue(route, out count) ? count : 0; }
+    public static int StartServer() {
+        stopped=false; server=new TcpListener(IPAddress.Loopback,0); server.Start();
+        var thread=new Thread(delegate() {
+            while (!stopped) {
+                try {
+                    var client=server.AcceptTcpClient();
+                    ThreadPool.QueueUserWorkItem(delegate(object state) { Serve((TcpClient)state); },client);
+                } catch (SocketException) { if (!stopped) throw; }
+                  catch (ObjectDisposedException) { if (!stopped) throw; }
+            }
+        });
+        thread.IsBackground=true; thread.Start();
+        return ((IPEndPoint)server.LocalEndpoint).Port;
+    }
+    static void Serve(TcpClient client) {
+        try {
+            using (client) using (var stream=client.GetStream()) {
+                client.ReceiveTimeout=5000;
+                var reader=new StreamReader(stream,Encoding.ASCII,false,1024,true);
+                var line=reader.ReadLine(); if (line==null) return;
+                var route=line.Split(' ')[1];
+                while (!String.IsNullOrEmpty(reader.ReadLine())) { }
+                requests.AddOrUpdate(route,1,delegate(string key,int count) { return count+1; });
+                if (route=="/slow") Thread.Sleep(1800);
+                var body=Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>Test " + route + "</title><h1>" + route + "</h1><a href='/a2'>Suivante</a><button onclick=\"window.open('/popup-target','_blank')\">Ouvrir une autre page</button>");
+                var header=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.Length + "\r\n\r\n");
+                stream.Write(header,0,header.Length); stream.Write(body,0,body.Length);
+            }
+        } catch (IOException) { } catch (SocketException) { }
+    }
+    public static void StopServer() { stopped=true; if (server!=null) server.Stop(); }
+}
+'@
+
+if (!$ExecutablePath) { $ExecutablePath = Join-Path $PSScriptRoot '..\target\debug\SimulNavigator.exe' }
+$ExecutablePath = (Resolve-Path $ExecutablePath).Path
+$profile = Join-Path 'C:\Windows\Temp\opencode' ('browser-tabs-test-' + [guid]::NewGuid())
+$null = New-Item -ItemType Directory -Path $profile
+$baseUrl = 'http://127.0.0.1:' + [BrowserTabsTest]::StartServer()
+$tabsFile = Join-Path $profile 'tabs.json'
+@{
+    tabs = @(
+        @{ id=1; title='Accueil'; url=''; group_id=0 },
+        @{ id=2; title='Page A'; url="$baseUrl/a"; group_id=1 },
+        @{ id=3; title='Page B'; url="$baseUrl/b"; group_id=1 },
+        @{ id=4; title='Page lente'; url="$baseUrl/slow"; group_id=0 }
+    )
+    groups = @(@{ id=1; name='Lecture'; collapsed=$true })
+    ungrouped_collapsed = $false
+} | ConvertTo-Json -Depth 5 | Set-Content $tabsFile -Encoding ASCII
+'{"hide_on_sites":false,"hide_on_videos":false}' | Set-Content (Join-Path $profile 'preferences.json') -Encoding ASCII
+$checks = [System.Collections.Generic.List[string]]::new()
+
+function Find-Control([string]$Name) {
+    $condition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$Name)
+    $script:root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
+}
+function Click([string]$Name) {
+    $control = Find-Control $Name
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ((!$control -or !$control.Current.IsEnabled) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 120
+        $control = Find-Control $Name
+    }
+    if (!$control -or !$control.Current.IsEnabled) { throw "Contrôle absent ou désactivé : $Name" }
+    $control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Set-Value([string]$Name, [string]$Value) {
+    (Find-Control $Name).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
+}
+function Saved-Tabs { Get-Content $tabsFile -Raw -Encoding UTF8 | ConvertFrom-Json }
+function Wait-Check([string]$Name, [scriptblock]$Check, [int]$Timeout=25) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Timeout)
+    do {
+        $script:process.Refresh()
+        if ($script:process.HasExited) { throw "Navigateur arrêté : $($script:stderr.Result)" }
+        if (& $Check) { $checks.Add($Name); Write-Host "OK : $Name"; return }
+        Start-Sleep -Milliseconds 120
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Échec : $Name (diagnostics : $profile)"
+}
+function Wait-Page([string]$Route) {
+    Wait-Check "Page $Route chargée" { $script:process.MainWindowTitle -eq "Test $Route — Mini Navigator" -and (Saved-Tabs).tabs.title -contains "Test $Route" }
+}
+function Navigate([string]$Route) {
+    $address = Find-Control 'Recherche ou adresse web'
+    $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("$baseUrl$Route")
+    $address.SetFocus()
+    $null = [BrowserTabsTest]::PostMessage($script:window,0x100,[IntPtr]13,[IntPtr]0x001C0001)
+    $null = [BrowserTabsTest]::PostMessage($script:window,0x101,[IntPtr]13,[IntPtr]0xC01C0001)
+}
+function Start-Browser {
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName=$ExecutablePath; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
+    $info.EnvironmentVariables['MINI_NAVIGATOR_DATA_DIR']=$profile
+    $info.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER']=$profile
+    $info.RedirectStandardError=$true
+    $script:process=[System.Diagnostics.Process]::Start($info)
+    $script:stderr=$script:process.StandardError.ReadToEndAsync()
+    Wait-Check 'Accueil initialisé sans charger les onglets sauvegardés' { $script:process.MainWindowHandle -ne 0 -and $script:process.MainWindowTitle -like 'Accueil*' } -Timeout 90
+    $script:window=$script:process.MainWindowHandle
+    $script:root=[System.Windows.Automation.AutomationElement]::FromHandle($script:window)
+    Wait-Check 'Accueil sans WebView2 avant la première navigation' { [BrowserTabsTest]::Webviews($script:window) -eq 0 }
+}
+function Stop-Browser {
+    if ($script:process -and !$script:process.HasExited) {
+        $null=$script:process.CloseMainWindow()
+        if (!$script:process.WaitForExit(10000)) { Stop-Process -Id $script:process.Id }
+    }
+    if ($script:stderr) { $script:stderr.GetAwaiter().GetResult() | Add-Content (Join-Path $profile 'stderr.txt') -Encoding UTF8 }
+}
+
+try {
+    Start-Browser
+    Wait-Check 'Panneau positionné à gauche de la fenêtre' { (Find-Control 'Adresse du nouvel onglet').Current.BoundingRectangle.Left -lt $script:root.Current.BoundingRectangle.Left + $script:root.Current.BoundingRectangle.Width / 3 }
+    Wait-Check 'Catégorie restaurée repliée et titres masqués' { $null -ne (Find-Control 'Déplier Lecture') -and $null -eq (Find-Control "Ouvrir l'onglet Page A") }
+    if ([BrowserTabsTest]::Count('/a') -ne 0 -or [BrowserTabsTest]::Count('/b') -ne 0) { throw 'Chargement automatique interdit au démarrage' }
+    Click 'Déplier Lecture'
+    Wait-Check 'Déplier affiche les noms sans charger les pages' { $null -ne (Find-Control "Ouvrir l'onglet Page A") -and [BrowserTabsTest]::Count('/a') -eq 0 -and [BrowserTabsTest]::Count('/b') -eq 0 }
+    Click "Ouvrir l'onglet Page A"; Wait-Page '/a'
+    Wait-Check 'Une seule WebView2 créée à la première navigation' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
+    Wait-Check 'Panneau Slint ne chevauche pas la page native' { (Find-Control 'Adresse du nouvel onglet').Current.BoundingRectangle.Right -le [BrowserTabsTest]::WebviewLeft($script:window) }
+    Wait-Check 'Seule la page sélectionnée est demandée' { [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 0 }
+    Navigate '/a2'; Wait-Page '/a2'
+    Click "Ouvrir l'onglet Page B"; Wait-Page '/b'
+    Wait-Check 'La même WebView2 est partagée entre les onglets' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
+    Wait-Check 'Le second onglet possède son propre historique' { !(Find-Control 'Retour (Alt+←)').Current.IsEnabled }
+    Click "Ouvrir l'onglet Test /a2"; Wait-Page '/a2'
+    Click 'Retour (Alt+←)'; Wait-Page '/a'
+    Wait-Check 'Retour indépendant du premier onglet' { ((Saved-Tabs).tabs | Where-Object id -eq 3).url -eq "$baseUrl/b" }
+    $beforeA = [BrowserTabsTest]::Count('/a')
+    Click 'Replier Lecture'
+    Wait-Check 'Replier conserve la page active sans nouveau chargement' { $null -ne (Find-Control 'Déplier Lecture') -and $script:process.MainWindowTitle -eq 'Test /a — Mini Navigator' -and [BrowserTabsTest]::Count('/a') -eq $beforeA }
+    Click 'Déplier Lecture'
+    Set-Value 'Nom de la catégorie' 'Travail'
+    Click 'Créer la catégorie'
+    Wait-Check 'Création de catégorie sauvegardée' { (Saved-Tabs).groups.name -contains 'Travail' }
+    Click "Ranger l'onglet actif dans Travail"
+    Wait-Check 'Onglet actif déplacé sans rechargement' { ((Saved-Tabs).tabs | Where-Object id -eq 2).group_id -eq 2 -and [BrowserTabsTest]::Count('/a') -eq $beforeA }
+    Click 'Renommer Travail'
+    Set-Value 'Nom de la catégorie' 'Études'
+    Click 'Renommer la catégorie'
+    Wait-Check 'Renommage Unicode sauvegardé' { (Saved-Tabs).groups.name -contains 'Études' }
+    Click 'Supprimer la catégorie Études'
+    Wait-Check 'Suppression de catégorie conserve ses onglets' { ((Saved-Tabs).tabs | Where-Object id -eq 2).group_id -eq 0 -and (Saved-Tabs).tabs.Count -eq 4 }
+    Set-Value 'Adresse du nouvel onglet' "$baseUrl/prepared"
+    Click 'Ajouter sans charger'
+    Wait-Check 'Ajout différé sans aucune requête ni changement de page' { (Saved-Tabs).tabs.Count -eq 5 -and [BrowserTabsTest]::Count('/prepared') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /a — Mini Navigator' }
+    Click "Ouvrir l'onglet 127.0.0.1"; Wait-Page '/prepared'
+    Click "Fermer l'onglet Test /prepared"; Wait-Page '/slow'
+    Click "Ouvrir l'onglet Test /a"; Wait-Page '/a'
+    Click "Ouvrir l'onglet Test /slow"
+    Click "Ouvrir l'onglet Test /b"; Wait-Page '/b'
+    # Laisser finir la réponse retardée du serveur : elle ne doit pas écraser l'onglet B.
+    Start-Sleep -Milliseconds 2200
+    Wait-Check 'Changement rapide ignore les événements de l ancienne page' { $script:process.MainWindowTitle -eq 'Test /b — Mini Navigator' -and ((Saved-Tabs).tabs | Where-Object id -eq 3).url -eq "$baseUrl/b" }
+    Click 'Replier Lecture'
+    $beforeRestartA=[BrowserTabsTest]::Count('/a'); $beforeRestartB=[BrowserTabsTest]::Count('/b')
+    Stop-Browser
+    Start-Browser
+    Wait-Check 'Redémarrage préserve titres et catégories sans accès réseau' { $null -ne (Find-Control 'Déplier Lecture') -and [BrowserTabsTest]::Count('/a') -eq $beforeRestartA -and [BrowserTabsTest]::Count('/b') -eq $beforeRestartB }
+    Click 'Déplier Lecture'
+    Click "Ouvrir l'onglet Test /b"; Wait-Page '/b'
+    Wait-Check 'Réouverture charge seulement après le clic' { [BrowserTabsTest]::Count('/b') -eq $beforeRestartB + 1 }
+    Wait-Check 'Bouton de nouvelle fenêtre accessible dans la page' { $null -ne (Find-Control 'Ouvrir une autre page') }
+    $beforePopupCount=(Saved-Tabs).tabs.Count
+    Click 'Ouvrir une autre page'
+    Wait-Check 'Nouvelle fenêtre convertie en onglet non chargé' { (Saved-Tabs).tabs.Count -eq $beforePopupCount + 1 -and [BrowserTabsTest]::Count('/popup-target') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /b — Mini Navigator' }
+    Click "Fermer l'onglet 127.0.0.1"
+    Wait-Check 'Fermer un onglet inactif ne recharge pas la page active' { (Saved-Tabs).tabs.Count -eq $beforePopupCount -and [BrowserTabsTest]::Count('/b') -eq $beforeRestartB + 1 }
+    $metadata=Get-Content $tabsFile -Raw -Encoding UTF8
+    Wait-Check 'Sauvegarde limitée aux métadonnées' { $metadata -notmatch 'navigation|active|<html|document' }
+    [PSCustomObject]@{ TestedAt=(Get-Date).ToString('o'); Executable=$ExecutablePath; Profile=$profile; Checks=$checks.ToArray() } |
+        ConvertTo-Json -Depth 4 | Set-Content (Join-Path $PSScriptRoot 'browser-tabs-test-results.json') -Encoding UTF8
+} catch {
+    if ($script:root) {
+        $script:root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
+            [PSCustomObject]@{ Name=$_.Current.Name; Type=$_.Current.ControlType.ProgrammaticName; Bounds=$_.Current.BoundingRectangle.ToString() }
+        } | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $profile 'failure-tree.json') -Encoding UTF8
+    }
+    throw
+} finally {
+    Stop-Browser
+    [BrowserTabsTest]::StopServer()
+}

@@ -1,0 +1,40 @@
+[package]
+name = "simulnavigator"
+version = "0.1.0"
+edition = "2024"
+description = "SimulNavigator, navigateur Rust pour Windows"
+rust-version = "1.93"
+
+[[bin]]
+name = "SimulNavigator"
+path = "src/main.rs"
+
+[dependencies]
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+base64 = "0.22"
+dirs = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+slint = { version = "=1.15.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "raw-window-handle-06", "unstable-winit-030", "accessibility", "compat-1-2"] }
+url = "2"
+wry = { version = "0.57", features = ["devtools"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+zeroize = "1"
+sha2 = "0.10"
+mailparse = "0.18"
+html2text = "0.17"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[build-dependencies]
+embed-resource = "3"
+slint-build = "=1.15.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+# Privilégier la vitesse des traitements UI/MIME plutôt que la taille de l'exécutable.
+opt-level = 3

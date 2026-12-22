@@ -1,0 +1,224 @@
+﻿[
+    {
+        "Name":  "N",
+        "Bounds":  "61,77,16,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Navigateur",
+        "Bounds":  "97,75,123,36",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Navigateur",
+        "Bounds":  "110,80,96,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Historique",
+        "Bounds":  "232,75,117,36",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Historique",
+        "Bounds":  "245,80,90,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "IA",
+        "Bounds":  "361,75,45,36",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "IA",
+        "Bounds":  "374,80,18,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Settings",
+        "Bounds":  "418,75,97,36",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Settings",
+        "Bounds":  "431,80,70,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Page chargée",
+        "Bounds":  "966,75,117,36",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Activer le thème clair",
+        "Bounds":  "1095,75,39,36",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "1101,80,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "À propos de Mini Navigator",
+        "Bounds":  "1146,75,39,36",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "1152,80,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "Retour (Alt+←)",
+        "Bounds":  "49,123,51,54",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "61,137,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "Avancer (Alt+→)",
+        "Bounds":  "109,123,51,54",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "121,137,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "Actualiser (F5)",
+        "Bounds":  "169,123,51,54",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "181,137,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "Accueil (Alt+Début)",
+        "Bounds":  "229,123,51,54",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "241,137,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "307,137,27,27",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "Recherche ou adresse web",
+        "Bounds":  "347,135,493,30",
+        "Type":  "ControlType.Edit",
+        "Focused":  false
+    },
+    {
+        "Name":  "Moteur de recherche : DuckDuckGo (changer)",
+        "Bounds":  "867,123,180,54",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "DuckDuckGo",
+        "Bounds":  "879,123,132,54",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "",
+        "Bounds":  "1012,140,21,21",
+        "Type":  "ControlType.Image",
+        "Focused":  false
+    },
+    {
+        "Name":  "Rechercher",
+        "Bounds":  "1056,123,135,54",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Rechercher",
+        "Bounds":  "1074,137,99,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Assistant IA",
+        "Bounds":  "55,221,366,48",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Settings IA",
+        "Bounds":  "439,221,310,48",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Nouvelle conversation",
+        "Bounds":  "767,221,417,48",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Conversation IA",
+        "Bounds":  "55,281,1130,370",
+        "Type":  "ControlType.Edit",
+        "Focused":  false
+    },
+    {
+        "Name":  "Service configuré. Pose une question ou résume la page ouverte.",
+        "Bounds":  "55,664,1130,27",
+        "Type":  "ControlType.Text",
+        "Focused":  false
+    },
+    {
+        "Name":  "Message pour l\u0027IA",
+        "Bounds":  "55,703,1130,72",
+        "Type":  "ControlType.Edit",
+        "Focused":  false
+    },
+    {
+        "Name":  "Résumer la page",
+        "Bounds":  "55,787,190,48",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    },
+    {
+        "Name":  "Envoyer",
+        "Bounds":  "1075,787,109,48",
+        "Type":  "ControlType.Button",
+        "Focused":  false
+    }
+]

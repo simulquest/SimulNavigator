@@ -1,0 +1,1074 @@
+﻿{
+    "MeasuredAt":  "2026-11-16T15:04:36.6985600+01:00",
+    "Processor":  "AMD 3015e with Radeon Graphics",
+    "LogicalProcessors":  4,
+    "TotalRamMiB":  6000.95,
+    "AvailableRamBeforeMiB":  1641.44,
+    "EdgeVersion":  "157.0.4341.60",
+    "WebView2Version":  "157.0.4341.46",
+    "Page":  "https://www.bing.com/search?q=apprendre+Rust",
+    "Titles":  {
+                   "Mini":  "apprendre Rust - Search — Mini Navigator",
+                   "TestEdge":  "apprendre Rust - Search - Personal - Microsoft​ Edge"
+               },
+    "TestProfiles":  "C:\\Windows\\Temp\\opencode\\navigator-benchmark-20261116-150237",
+    "Method":  "Sequential fresh-profile tests. CPU is a percentage of the whole machine. Private working set excludes shared pages. Sampling roughly 1 second, startup first interval includes UI setup. One run; not a statistically conclusive benchmark. Existing Edge session remains running.",
+    "Results":  [
+                    {
+                        "Group":  "Mini",
+                        "Stage":  "Startup and Bing loading",
+                        "Seconds":  19.65,
+                        "CpuAvgPct":  29.325,
+                        "CpuPeakPct":  57.58,
+                        "PrivateRamAvgMiB":  173.02,
+                        "PrivateRamPeakMiB":  180.96,
+                        "ResidentAvgMiB":  514.34,
+                        "CommitAvgMiB":  293.4,
+                        "MaxProcesses":  9,
+                        "LastBreakdown":  [
+                                              {
+                                                  "PID":  3660,
+                                                  "Name":  "mini-navigator.exe",
+                                                  "Role":  "Rust host",
+                                                  "PrivateRamMiB":  2.86,
+                                                  "ResidentMiB":  24.34,
+                                                  "CommitMiB":  3.91
+                                              },
+                                              {
+                                                  "PID":  6460,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Browser runtime",
+                                                  "PrivateRamMiB":  43.2,
+                                                  "ResidentMiB":  143.82,
+                                                  "CommitMiB":  52.31
+                                              },
+                                              {
+                                                  "PID":  10912,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Crash handler",
+                                                  "PrivateRamMiB":  1.54,
+                                                  "ResidentMiB":  9.65,
+                                                  "CommitMiB":  2.48
+                                              },
+                                              {
+                                                  "PID":  15396,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  11.67,
+                                                  "ResidentMiB":  46.64,
+                                                  "CommitMiB":  16.58
+                                              },
+                                              {
+                                                  "PID":  11312,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "GPU process",
+                                                  "PrivateRamMiB":  34.59,
+                                                  "ResidentMiB":  81.65,
+                                                  "CommitMiB":  114.27
+                                              },
+                                              {
+                                                  "PID":  9444,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  4.55,
+                                                  "ResidentMiB":  21.42,
+                                                  "CommitMiB":  9.01
+                                              },
+                                              {
+                                                  "PID":  13816,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  13.25,
+                                                  "ResidentMiB":  57.79,
+                                                  "CommitMiB":  22.77
+                                              },
+                                              {
+                                                  "PID":  11160,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  65.04,
+                                                  "ResidentMiB":  128.11,
+                                                  "CommitMiB":  76.74
+                                              }
+                                          ],
+                        "Samples":  [
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  8.186,
+                                            "IntervalSeconds":  4.930712,
+                                            "CpuPct":  50.306502387484805,
+                                            "PrivateRamMiB":  137.2890625,
+                                            "ResidentMiB":  483.43359375,
+                                            "CommitMiB":  242.2734375,
+                                            "Processes":  9
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  9.996,
+                                            "IntervalSeconds":  5.0676976,
+                                            "CpuPct":  57.579772518391778,
+                                            "PrivateRamMiB":  180.95703125,
+                                            "ResidentMiB":  545.64453125,
+                                            "CommitMiB":  307.23828125,
+                                            "Processes":  9
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  12.278,
+                                            "IntervalSeconds":  1.957512,
+                                            "CpuPct":  13.569520902043003,
+                                            "PrivateRamMiB":  178.15234375,
+                                            "ResidentMiB":  514.61328125,
+                                            "CommitMiB":  301.6875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  13.67,
+                                            "IntervalSeconds":  1.8455904,
+                                            "CpuPct":  1.2699188292266799,
+                                            "PrivateRamMiB":  178.8203125,
+                                            "ResidentMiB":  515.40234375,
+                                            "CommitMiB":  300.87890625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  15.122,
+                                            "IntervalSeconds":  1.45584,
+                                            "CpuPct":  0.26831588636113857,
+                                            "PrivateRamMiB":  178.8359375,
+                                            "ResidentMiB":  515.41796875,
+                                            "CommitMiB":  300.89453125,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  16.6,
+                                            "IntervalSeconds":  1.4856496,
+                                            "CpuPct":  4.4698460525281334,
+                                            "PrivateRamMiB":  176.70703125,
+                                            "ResidentMiB":  513.41015625,
+                                            "CommitMiB":  298.07421875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  18.062,
+                                            "IntervalSeconds":  1.4634096,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  176.6953125,
+                                            "ResidentMiB":  513.41796875,
+                                            "CommitMiB":  298.0625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  19.502,
+                                            "IntervalSeconds":  1.4413072,
+                                            "CpuPct":  0.27102133396683231,
+                                            "PrivateRamMiB":  176.6953125,
+                                            "ResidentMiB":  513.41796875,
+                                            "CommitMiB":  298.0625,
+                                            "Processes":  8
+                                        }
+                                    ]
+                    },
+                    {
+                        "Group":  "Mini",
+                        "Stage":  "Bing loaded, idle",
+                        "Seconds":  30.14,
+                        "CpuAvgPct":  0.376,
+                        "CpuPeakPct":  2.992,
+                        "PrivateRamAvgMiB":  173.32,
+                        "PrivateRamPeakMiB":  177.47,
+                        "ResidentAvgMiB":  516.67,
+                        "CommitAvgMiB":  291.01,
+                        "MaxProcesses":  8,
+                        "LastBreakdown":  [
+                                              {
+                                                  "PID":  3660,
+                                                  "Name":  "mini-navigator.exe",
+                                                  "Role":  "Rust host",
+                                                  "PrivateRamMiB":  2.86,
+                                                  "ResidentMiB":  24.33,
+                                                  "CommitMiB":  3.91
+                                              },
+                                              {
+                                                  "PID":  6460,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Browser runtime",
+                                                  "PrivateRamMiB":  43.09,
+                                                  "ResidentMiB":  144.25,
+                                                  "CommitMiB":  52.12
+                                              },
+                                              {
+                                                  "PID":  10912,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Crash handler",
+                                                  "PrivateRamMiB":  2.03,
+                                                  "ResidentMiB":  18.27,
+                                                  "CommitMiB":  3.36
+                                              },
+                                              {
+                                                  "PID":  15396,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  11.05,
+                                                  "ResidentMiB":  46.15,
+                                                  "CommitMiB":  15.89
+                                              },
+                                              {
+                                                  "PID":  11312,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "GPU process",
+                                                  "PrivateRamMiB":  34.61,
+                                                  "ResidentMiB":  81.73,
+                                                  "CommitMiB":  106.46
+                                              },
+                                              {
+                                                  "PID":  9444,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  4.55,
+                                                  "ResidentMiB":  21.42,
+                                                  "CommitMiB":  9.01
+                                              },
+                                              {
+                                                  "PID":  13816,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  13.5,
+                                                  "ResidentMiB":  59.1,
+                                                  "CommitMiB":  22.8
+                                              },
+                                              {
+                                                  "PID":  11160,
+                                                  "Name":  "msedgewebview2.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  58.28,
+                                                  "ResidentMiB":  121.44,
+                                                  "CommitMiB":  69.24
+                                              }
+                                          ],
+                        "Samples":  [
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  0.359,
+                                            "IntervalSeconds":  0.3595376,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  176.69921875,
+                                            "ResidentMiB":  513.58203125,
+                                            "CommitMiB":  298.06640625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  1.762,
+                                            "IntervalSeconds":  1.4080224,
+                                            "CpuPct":  0.27742811477999219,
+                                            "PrivateRamMiB":  176.69921875,
+                                            "ResidentMiB":  513.58203125,
+                                            "CommitMiB":  298.06640625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  3.209,
+                                            "IntervalSeconds":  1.4420576,
+                                            "CpuPct":  0.27088030325557033,
+                                            "PrivateRamMiB":  176.70703125,
+                                            "ResidentMiB":  513.58984375,
+                                            "CommitMiB":  298.0703125,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  4.59,
+                                            "IntervalSeconds":  1.3835088,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  176.703125,
+                                            "ResidentMiB":  513.5859375,
+                                            "CommitMiB":  298.06640625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  6.034,
+                                            "IntervalSeconds":  1.4433952,
+                                            "CpuPct":  0.27062927741480641,
+                                            "PrivateRamMiB":  176.703125,
+                                            "ResidentMiB":  513.5859375,
+                                            "CommitMiB":  298.06640625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  7.486,
+                                            "IntervalSeconds":  1.4554144,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  176.703125,
+                                            "ResidentMiB":  513.5859375,
+                                            "CommitMiB":  298.06640625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  8.892,
+                                            "IntervalSeconds":  1.3951296,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  176.7265625,
+                                            "ResidentMiB":  513.84375,
+                                            "CommitMiB":  298.08984375,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  10.315,
+                                            "IntervalSeconds":  1.422248,
+                                            "CpuPct":  1.0986129001411851,
+                                            "PrivateRamMiB":  177.34765625,
+                                            "ResidentMiB":  522.67578125,
+                                            "CommitMiB":  299.12109375,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  11.736,
+                                            "IntervalSeconds":  1.3990144,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  177.3828125,
+                                            "ResidentMiB":  523.7578125,
+                                            "CommitMiB":  298.94921875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  13.156,
+                                            "IntervalSeconds":  1.4201776,
+                                            "CpuPct":  0.2750536270956534,
+                                            "PrivateRamMiB":  177.47265625,
+                                            "ResidentMiB":  524,
+                                            "CommitMiB":  299.0390625,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  14.598,
+                                            "IntervalSeconds":  1.4361744,
+                                            "CpuPct":  2.991889425128313,
+                                            "PrivateRamMiB":  170.65625,
+                                            "ResidentMiB":  517.20703125,
+                                            "CommitMiB":  291.3203125,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  16.999,
+                                            "IntervalSeconds":  1.8901408,
+                                            "CpuPct":  0.8266579928860327,
+                                            "PrivateRamMiB":  170.109375,
+                                            "ResidentMiB":  516.7578125,
+                                            "CommitMiB":  290.89453125,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  18.601,
+                                            "IntervalSeconds":  2.083328,
+                                            "CpuPct":  0.18750048000122882,
+                                            "PrivateRamMiB":  170.0859375,
+                                            "ResidentMiB":  516.75,
+                                            "CommitMiB":  283.0078125,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  20.039,
+                                            "IntervalSeconds":  1.482272,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  169.9765625,
+                                            "ResidentMiB":  516.70703125,
+                                            "CommitMiB":  282.80859375,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  21.472,
+                                            "IntervalSeconds":  1.4187744,
+                                            "CpuPct":  1.1013026454382036,
+                                            "PrivateRamMiB":  169.9609375,
+                                            "ResidentMiB":  516.69140625,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  22.907,
+                                            "IntervalSeconds":  1.422408,
+                                            "CpuPct":  0.27462233058306762,
+                                            "PrivateRamMiB":  169.9609375,
+                                            "ResidentMiB":  516.69140625,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  24.43,
+                                            "IntervalSeconds":  1.5085872,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  169.9609375,
+                                            "ResidentMiB":  516.69140625,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  25.882,
+                                            "IntervalSeconds":  1.473056,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  169.9609375,
+                                            "ResidentMiB":  516.69140625,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  27.312,
+                                            "IntervalSeconds":  1.432968,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  169.96484375,
+                                            "ResidentMiB":  516.6953125,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  28.722,
+                                            "IntervalSeconds":  1.4251584,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  169.96484375,
+                                            "ResidentMiB":  516.6953125,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        },
+                                        {
+                                            "Group":  "Mini",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  30.162,
+                                            "IntervalSeconds":  1.4391616,
+                                            "CpuPct":  0,
+                                            "PrivateRamMiB":  169.96484375,
+                                            "ResidentMiB":  516.6953125,
+                                            "CommitMiB":  282.79296875,
+                                            "Processes":  8
+                                        }
+                                    ]
+                    },
+                    {
+                        "Group":  "TestEdge",
+                        "Stage":  "Startup and Bing loading",
+                        "Seconds":  19.34,
+                        "CpuAvgPct":  43.77,
+                        "CpuPeakPct":  68.859,
+                        "PrivateRamAvgMiB":  263.22,
+                        "PrivateRamPeakMiB":  333.37,
+                        "ResidentAvgMiB":  805.99,
+                        "CommitAvgMiB":  456.07,
+                        "MaxProcesses":  22,
+                        "LastBreakdown":  [
+                                              {
+                                                  "PID":  11596,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Browser runtime",
+                                                  "PrivateRamMiB":  63.54,
+                                                  "ResidentMiB":  197.43,
+                                                  "CommitMiB":  73.95
+                                              },
+                                              {
+                                                  "PID":  17016,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Crash handler",
+                                                  "PrivateRamMiB":  1.55,
+                                                  "ResidentMiB":  9.63,
+                                                  "CommitMiB":  2.5
+                                              },
+                                              {
+                                                  "PID":  14580,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "GPU process",
+                                                  "PrivateRamMiB":  38.82,
+                                                  "ResidentMiB":  85.62,
+                                                  "CommitMiB":  124.32
+                                              },
+                                              {
+                                                  "PID":  3520,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  12.5,
+                                                  "ResidentMiB":  47.57,
+                                                  "CommitMiB":  17.61
+                                              },
+                                              {
+                                                  "PID":  11364,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  4.82,
+                                                  "ResidentMiB":  21.17,
+                                                  "CommitMiB":  9.35
+                                              },
+                                              {
+                                                  "PID":  5320,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  72.08,
+                                                  "ResidentMiB":  135.97,
+                                                  "CommitMiB":  84.83
+                                              },
+                                              {
+                                                  "PID":  11192,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  11.45,
+                                                  "ResidentMiB":  46.01,
+                                                  "CommitMiB":  20.97
+                                              },
+                                              {
+                                                  "PID":  14528,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  13.68,
+                                                  "ResidentMiB":  46.91,
+                                                  "CommitMiB":  22.79
+                                              },
+                                              {
+                                                  "PID":  11072,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  10.99,
+                                                  "ResidentMiB":  44.27,
+                                                  "CommitMiB":  20.07
+                                              },
+                                              {
+                                                  "PID":  9396,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  13.87,
+                                                  "ResidentMiB":  57.62,
+                                                  "CommitMiB":  24.14
+                                              },
+                                              {
+                                                  "PID":  6228,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  15.11,
+                                                  "ResidentMiB":  49.84,
+                                                  "CommitMiB":  24.17
+                                              },
+                                              {
+                                                  "PID":  14740,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  12.06,
+                                                  "ResidentMiB":  40.38,
+                                                  "CommitMiB":  22.3
+                                              },
+                                              {
+                                                  "PID":  8832,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  17,
+                                                  "ResidentMiB":  47.48,
+                                                  "CommitMiB":  27.39
+                                              },
+                                              {
+                                                  "PID":  15580,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  14.57,
+                                                  "ResidentMiB":  43.09,
+                                                  "CommitMiB":  24.78
+                                              },
+                                              {
+                                                  "PID":  3932,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  3.48,
+                                                  "ResidentMiB":  21.12,
+                                                  "CommitMiB":  8.43
+                                              },
+                                              {
+                                                  "PID":  8324,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Browser runtime",
+                                                  "PrivateRamMiB":  4.32,
+                                                  "ResidentMiB":  20.14,
+                                                  "CommitMiB":  9.05
+                                              },
+                                              {
+                                                  "PID":  3844,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  2.79,
+                                                  "ResidentMiB":  17.62,
+                                                  "CommitMiB":  7.27
+                                              },
+                                              {
+                                                  "PID":  15972,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  10.34,
+                                                  "ResidentMiB":  42.39,
+                                                  "CommitMiB":  19.11
+                                              },
+                                              {
+                                                  "PID":  12828,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  1.54,
+                                                  "ResidentMiB":  10.02,
+                                                  "CommitMiB":  6.01
+                                              },
+                                              {
+                                                  "PID":  14200,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  2.8,
+                                                  "ResidentMiB":  18.05,
+                                                  "CommitMiB":  7.17
+                                              },
+                                              {
+                                                  "PID":  2088,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Browser runtime",
+                                                  "PrivateRamMiB":  2.63,
+                                                  "ResidentMiB":  17.83,
+                                                  "CommitMiB":  6.93
+                                              },
+                                              {
+                                                  "PID":  15900,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  3.41,
+                                                  "ResidentMiB":  19.12,
+                                                  "CommitMiB":  7.95
+                                              }
+                                          ],
+                        "Samples":  [
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  0.511,
+                                            "IntervalSeconds":  0.4536464,
+                                            "CpuPct":  12.05509401154732,
+                                            "PrivateRamMiB":  1.96484375,
+                                            "ResidentMiB":  14.15625,
+                                            "CommitMiB":  6.49609375,
+                                            "Processes":  1
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  9.47,
+                                            "IntervalSeconds":  6.2173968,
+                                            "CpuPct":  68.859204868507021,
+                                            "PrivateRamMiB":  198.91796875,
+                                            "ResidentMiB":  607.00390625,
+                                            "CommitMiB":  333.11328125,
+                                            "Processes":  11
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  11.358,
+                                            "IntervalSeconds":  4.5385056,
+                                            "CpuPct":  54.223520182502369,
+                                            "PrivateRamMiB":  314.96875,
+                                            "ResidentMiB":  948.95703125,
+                                            "CommitMiB":  552.6953125,
+                                            "Processes":  19
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  13.953,
+                                            "IntervalSeconds":  2.134528,
+                                            "CpuPct":  31.11050780313025,
+                                            "PrivateRamMiB":  331.29296875,
+                                            "ResidentMiB":  999.7578125,
+                                            "CommitMiB":  572.91015625,
+                                            "Processes":  20
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  15.735,
+                                            "IntervalSeconds":  2.1259728,
+                                            "CpuPct":  6.6146189640808188,
+                                            "PrivateRamMiB":  329.6796875,
+                                            "ResidentMiB":  1015.22265625,
+                                            "CommitMiB":  575.30859375,
+                                            "Processes":  21
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  17.511,
+                                            "IntervalSeconds":  1.8604736,
+                                            "CpuPct":  31.913916972538608,
+                                            "PrivateRamMiB":  332.3515625,
+                                            "ResidentMiB":  1017.546875,
+                                            "CommitMiB":  580.875,
+                                            "Processes":  21
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Startup and Bing loading",
+                                            "ElapsedSeconds":  19.632,
+                                            "IntervalSeconds":  2.0087664,
+                                            "CpuPct":  13.417749818993387,
+                                            "PrivateRamMiB":  333.37109375,
+                                            "ResidentMiB":  1039.3125,
+                                            "CommitMiB":  571.078125,
+                                            "Processes":  22
+                                        }
+                                    ]
+                    },
+                    {
+                        "Group":  "TestEdge",
+                        "Stage":  "Bing loaded, idle",
+                        "Seconds":  29.31,
+                        "CpuAvgPct":  5.318,
+                        "CpuPeakPct":  22.41,
+                        "PrivateRamAvgMiB":  243.64,
+                        "PrivateRamPeakMiB":  266.84,
+                        "ResidentAvgMiB":  710.85,
+                        "CommitAvgMiB":  394.33,
+                        "MaxProcesses":  14,
+                        "LastBreakdown":  [
+                                              {
+                                                  "PID":  11596,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Browser runtime",
+                                                  "PrivateRamMiB":  63.16,
+                                                  "ResidentMiB":  195.18,
+                                                  "CommitMiB":  73.22
+                                              },
+                                              {
+                                                  "PID":  17016,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Crash handler",
+                                                  "PrivateRamMiB":  2.01,
+                                                  "ResidentMiB":  18.3,
+                                                  "CommitMiB":  3.36
+                                              },
+                                              {
+                                                  "PID":  14580,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "GPU process",
+                                                  "PrivateRamMiB":  38.81,
+                                                  "ResidentMiB":  85.57,
+                                                  "CommitMiB":  95.21
+                                              },
+                                              {
+                                                  "PID":  3520,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  12.51,
+                                                  "ResidentMiB":  47.66,
+                                                  "CommitMiB":  17.61
+                                              },
+                                              {
+                                                  "PID":  11364,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  3.42,
+                                                  "ResidentMiB":  20.12,
+                                                  "CommitMiB":  7.89
+                                              },
+                                              {
+                                                  "PID":  5320,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  59.4,
+                                                  "ResidentMiB":  124.32,
+                                                  "CommitMiB":  70.2
+                                              },
+                                              {
+                                                  "PID":  9396,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  13.87,
+                                                  "ResidentMiB":  57.62,
+                                                  "CommitMiB":  24.14
+                                              },
+                                              {
+                                                  "PID":  3932,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Utility",
+                                                  "PrivateRamMiB":  4.44,
+                                                  "ResidentMiB":  22.38,
+                                                  "CommitMiB":  9.43
+                                              },
+                                              {
+                                                  "PID":  12828,
+                                                  "Name":  "msedge.exe",
+                                                  "Role":  "Renderer",
+                                                  "PrivateRamMiB":  8.11,
+                                                  "ResidentMiB":  32.31,
+                                                  "CommitMiB":  16.79
+                                              }
+                                          ],
+                        "Samples":  [
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  0.547,
+                                            "IntervalSeconds":  0.645272,
+                                            "CpuPct":  21.187770428594455,
+                                            "PrivateRamMiB":  263.67578125,
+                                            "ResidentMiB":  753.7265625,
+                                            "CommitMiB":  435.87890625,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  2.23,
+                                            "IntervalSeconds":  1.5513632,
+                                            "CpuPct":  22.409726490869449,
+                                            "PrivateRamMiB":  266.84375,
+                                            "ResidentMiB":  771.95703125,
+                                            "CommitMiB":  443.64453125,
+                                            "Processes":  14
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  3.658,
+                                            "IntervalSeconds":  1.6051776,
+                                            "CpuPct":  12.654362981392214,
+                                            "PrivateRamMiB":  264.9453125,
+                                            "ResidentMiB":  755.26953125,
+                                            "CommitMiB":  437.234375,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  5.2,
+                                            "IntervalSeconds":  1.513944,
+                                            "CpuPct":  20.383432280190021,
+                                            "PrivateRamMiB":  264.89453125,
+                                            "ResidentMiB":  759.28125,
+                                            "CommitMiB":  437.1875,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  6.641,
+                                            "IntervalSeconds":  1.476744,
+                                            "CpuPct":  9.52263899497814,
+                                            "PrivateRamMiB":  265.359375,
+                                            "ResidentMiB":  756.109375,
+                                            "CommitMiB":  437.18359375,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  8.113,
+                                            "IntervalSeconds":  1.474168,
+                                            "CpuPct":  1.5898798508718139,
+                                            "PrivateRamMiB":  265.5,
+                                            "ResidentMiB":  756.2578125,
+                                            "CommitMiB":  437.32421875,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  9.6,
+                                            "IntervalSeconds":  1.4371536,
+                                            "CpuPct":  3.2616555391156514,
+                                            "PrivateRamMiB":  266.03125,
+                                            "ResidentMiB":  765.09765625,
+                                            "CommitMiB":  438.2421875,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  11.085,
+                                            "IntervalSeconds":  1.5341008,
+                                            "CpuPct":  7.6388396381776218,
+                                            "PrivateRamMiB":  263.2109375,
+                                            "ResidentMiB":  762.46875,
+                                            "CommitMiB":  435.515625,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  12.54,
+                                            "IntervalSeconds":  1.4561312,
+                                            "CpuPct":  0.80478668405704112,
+                                            "PrivateRamMiB":  263.2109375,
+                                            "ResidentMiB":  762.6484375,
+                                            "CommitMiB":  435.51953125,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  14.067,
+                                            "IntervalSeconds":  1.4913504,
+                                            "CpuPct":  4.7146867697893136,
+                                            "PrivateRamMiB":  252.09765625,
+                                            "ResidentMiB":  752.4453125,
+                                            "CommitMiB":  422.9921875,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  15.522,
+                                            "IntervalSeconds":  1.4895776,
+                                            "CpuPct":  0.52447754316391437,
+                                            "PrivateRamMiB":  251.73828125,
+                                            "ResidentMiB":  752.54296875,
+                                            "CommitMiB":  422.33984375,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  16.961,
+                                            "IntervalSeconds":  1.4396032,
+                                            "CpuPct":  0.54268426188549723,
+                                            "PrivateRamMiB":  251.8828125,
+                                            "ResidentMiB":  752.72265625,
+                                            "CommitMiB":  399.86328125,
+                                            "Processes":  13
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  18.417,
+                                            "IntervalSeconds":  1.4569024,
+                                            "CpuPct":  2.1449618038929721,
+                                            "PrivateRamMiB":  231.90234375,
+                                            "ResidentMiB":  687.13671875,
+                                            "CommitMiB":  364.97265625,
+                                            "Processes":  11
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  19.907,
+                                            "IntervalSeconds":  1.492264,
+                                            "CpuPct":  0.52353336943061013,
+                                            "PrivateRamMiB":  231.87109375,
+                                            "ResidentMiB":  687.10546875,
+                                            "CommitMiB":  364.92578125,
+                                            "Processes":  11
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  21.446,
+                                            "IntervalSeconds":  1.5419536,
+                                            "CpuPct":  1.0133249145758991,
+                                            "PrivateRamMiB":  218.01171875,
+                                            "ResidentMiB":  644.47265625,
+                                            "CommitMiB":  340.77734375,
+                                            "Processes":  10
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  23.122,
+                                            "IntervalSeconds":  1.671848,
+                                            "CpuPct":  3.504729496939913,
+                                            "PrivateRamMiB":  217.2421875,
+                                            "ResidentMiB":  643.73828125,
+                                            "CommitMiB":  339.765625,
+                                            "Processes":  10
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  24.838,
+                                            "IntervalSeconds":  1.6010352,
+                                            "CpuPct":  0.73194830444702264,
+                                            "PrivateRamMiB":  217.1953125,
+                                            "ResidentMiB":  643.69140625,
+                                            "CommitMiB":  339.6875,
+                                            "Processes":  10
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  26.253,
+                                            "IntervalSeconds":  1.51764,
+                                            "CpuPct":  0.25738976305316147,
+                                            "PrivateRamMiB":  205.74609375,
+                                            "ResidentMiB":  603.46875,
+                                            "CommitMiB":  317.8515625,
+                                            "Processes":  9
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  27.664,
+                                            "IntervalSeconds":  1.4181424,
+                                            "CpuPct":  0.27544836118009025,
+                                            "PrivateRamMiB":  205.734375,
+                                            "ResidentMiB":  603.45703125,
+                                            "CommitMiB":  317.83984375,
+                                            "Processes":  9
+                                        },
+                                        {
+                                            "Group":  "TestEdge",
+                                            "Stage":  "Bing loaded, idle",
+                                            "ElapsedSeconds":  29.143,
+                                            "IntervalSeconds":  1.4907968,
+                                            "CpuPct":  0.26202430807471544,
+                                            "PrivateRamMiB":  205.734375,
+                                            "ResidentMiB":  603.45703125,
+                                            "CommitMiB":  317.83984375,
+                                            "Processes":  9
+                                        }
+                                    ]
+                    }
+                ]
+}

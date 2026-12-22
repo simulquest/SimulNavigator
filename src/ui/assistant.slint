@@ -1,0 +1,36 @@
+import { TextEdit } from "std-widgets.slint";
+import { Design, DesignButton as Button, AmbientBackground } from "design.slint";
+export component AssistantWindow inherits Window {
+    title: "Assistant IA — " + root.page-name;
+    preferred-width: 620px;
+    preferred-height: 700px;
+    min-width: 460px;
+    min-height: 480px;
+    background: Design.surface;
+    default-font-family: "Segoe UI";
+    in property <string> page-name;
+    in property <string> page-url;
+    in property <string> transcript;
+    in property <string> status;
+    in property <bool> busy;
+    in-out property <string> prompt;
+    callback send(string);
+    callback settings;
+    callback clear;
+    AmbientBackground { }
+    VerticalLayout {
+        padding: 24px; spacing: 14px;
+        Text { text: root.page-name; color: Design.foreground; font-size: 24px; font-weight: 600; overflow: elide; }
+        Text { text: root.page-url; color: Design.accent; overflow: elide; }
+
+        TextEdit { text: root.transcript; read-only: true; accessible-label: "Conversation IA"; }
+        Text { text: root.status; color: Design.muted; wrap: word-wrap; }
+        TextEdit { height: 80px; vertical-stretch: 0; text <=> root.prompt; enabled: !root.busy; accessible-label: "Message pour l'IA"; accessible-action-set-value(value) => { if !root.busy { root.prompt = value; } } }
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Settings IA"; clicked => { root.settings(); } }
+            Button { text: "Nouvelle conversation"; enabled: !root.busy; clicked => { root.clear(); } }
+            Button { text: root.busy ? "En cours…" : "Envoyer"; primary: true; enabled: !root.busy && root.prompt != ""; clicked => { root.send(root.prompt); } }
+        }
+    }
+}

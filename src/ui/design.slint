@@ -1,0 +1,70 @@
+import { Palette } from "std-widgets.slint";
+
+// Une palette commune à la fenêtre principale et aux fenêtres secondaires.
+export global Design {
+    in property <bool> lightweight: false;
+    out property <bool> dark: Palette.color-scheme != ColorScheme.light;
+    out property <color> surface: self.dark ? #0b1018 : #edf3fb;
+    out property <color> panel: self.lightweight ? (self.dark ? #161f2b : #ffffff) : (self.dark ? #161f2bcc : #ffffffcf);
+    out property <color> field: self.dark ? #1b2635 : #ffffff;
+    out property <color> foreground: self.dark ? #eef4fc : #182a43;
+    out property <color> muted: self.dark ? #a1b0c5 : #526681;
+    out property <color> border: self.dark ? #d7e8ff20 : #314e752a;
+    out property <color> hover: self.dark ? #30425b : #dce9fb;
+    out property <color> accent: self.dark ? #8cc7ff : #2564b5;
+}
+
+export component AmbientBackground inherits Rectangle {
+    background: Design.surface;
+    clip: true;
+    if !Design.lightweight: Rectangle {
+        x: parent.width - self.width + 240px; y: -220px;
+        width: 1000px; height: 780px;
+        background: @radial-gradient(circle, Design.dark ? #458bca88 : #7fb9fb66 0%, transparent 72%);
+    }
+    if !Design.lightweight: Rectangle {
+        x: -360px; y: parent.height - 540px;
+        width: 1040px; height: 860px;
+        background: @radial-gradient(circle, Design.dark ? #327eaf77 : #91cfff55 0%, transparent 70%);
+    }
+}
+
+// Bouton commun, sans changer les noms/actions exposés à l'accessibilité.
+export component DesignButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    callback clicked;
+    min-width: max(32px, label.preferred-width + 24px);
+    min-height: 32px;
+    preferred-height: 32px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: keys.has-focus ? Design.accent : Design.border;
+    background: root.primary ? (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%)) : touch.has-hover || keys.has-focus ? Design.hover : Design.lightweight ? Design.field : Design.field.with-alpha(75%);
+    animate background { duration: Design.lightweight ? 0ms : 150ms; }
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { touch.clicked(); } }
+    forward-focus: keys;
+    label := Text {
+        text: root.text; color: Design.foreground; font-size: 12px;
+        horizontal-alignment: center; vertical-alignment: center;
+        accessible-role: none;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { keys.focus(); root.clicked(); }
+    }
+}

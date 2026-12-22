@@ -1,0 +1,20 @@
+import { LineEdit } from "std-widgets.slint";
+import { Design, DesignButton as Button, AmbientBackground } from "design.slint";
+export component FindWindow inherits Window {
+    title: "Rechercher dans la page";
+    preferred-width: 400px; preferred-height: 160px;
+    min-width: 360px; min-height: 160px;
+    background: Design.surface;
+    default-font-family: "Segoe UI";
+    in-out property <string> query;
+    in property <string> status;
+    callback search(string, bool);
+    public function focus-query() { field.focus(); field.select-all(); }
+    AmbientBackground { }
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+        field := LineEdit { text <=> root.query; accessible-label: "Rechercher dans la page"; placeholder-text: "Texte à rechercher"; accepted => { root.search(root.query, false); } }
+        HorizontalLayout { spacing: 10px; Button { text: "Précédent"; clicked => { root.search(root.query, true); } } Button { text: "Suivant"; clicked => { root.search(root.query, false); } } }
+        Text { text: root.status; color: Design.muted; }
+    }
+}

@@ -1,0 +1,2 @@
+﻿Seules les adresses HTTP et HTTPS sont accept├®es.
+

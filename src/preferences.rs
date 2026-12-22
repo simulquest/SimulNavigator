@@ -1,0 +1,137 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Shortcut {
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub hide_on_sites: bool,
+    pub hide_on_videos: bool,
+    pub address_suggestions: bool,
+    pub suspend_hidden_pages: bool,
+    pub lightweight_ui: bool,
+    pub shortcuts: Vec<Shortcut>,
+    pub ai_shortcut_enabled: bool,
+    pub ai_shortcut_key: String,
+    pub find_shortcut_enabled: bool,
+    pub find_shortcut_key: String,
+    pub ctrl_navigation: bool,
+    pub alt_navigation: bool,
+    pub history_enabled: bool,
+    pub download_directory: Option<std::path::PathBuf>,
+    pub adblock_enabled: bool,
+    pub adblock_aggressive: bool,
+    pub adblock_allowlist: Vec<String>,
+    pub adblock_lists: Vec<String>,
+    pub adblock_custom_lists: Vec<String>,
+    pub adblock_custom_rules: Vec<String>,
+}
+
+pub fn default_adblock_lists() -> Vec<String> {
+    vec![
+        "easylist".into(),
+        "easyprivacy".into(),
+        "liste_fr".into(),
+        "ubo_filters".into(),
+        "ubo_quick".into(),
+        "ubo_unbreak".into(),
+    ]
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            hide_on_sites: true,
+            hide_on_videos: true,
+            address_suggestions: true,
+            suspend_hidden_pages: false,
+            lightweight_ui: false,
+            shortcuts: Vec::new(),
+            ai_shortcut_enabled: true,
+            ai_shortcut_key: "I".into(),
+            find_shortcut_enabled: true,
+            find_shortcut_key: "F".into(),
+            ctrl_navigation: true,
+            alt_navigation: true,
+            history_enabled: true,
+            download_directory: None,
+            adblock_enabled: true,
+            adblock_aggressive: false,
+            adblock_allowlist: Vec::new(),
+            adblock_lists: default_adblock_lists(),
+            adblock_custom_lists: Vec::new(),
+            adblock_custom_rules: Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn older_preferences_receive_search_and_navigation_defaults() {
+        let prefs: Preferences =
+            serde_json::from_str(r#"{"hide_on_sites":false,"shortcuts":[]}"#).unwrap();
+        assert!(!prefs.hide_on_sites);
+        assert!(prefs.find_shortcut_enabled);
+        assert_eq!(prefs.find_shortcut_key, "F");
+        assert!(prefs.ctrl_navigation && prefs.alt_navigation);
+        assert!(prefs.history_enabled);
+        assert!(prefs.download_directory.is_none());
+        assert!(!prefs.suspend_hidden_pages);
+        assert!(!prefs.lightweight_ui);
+        assert!(prefs.address_suggestions);
+    }
+
+    #[test]
+    fn history_pause_and_download_directory_survive_serialization() {
+        let prefs = Preferences {
+            history_enabled: false,
+            download_directory: Some(r"C:\Users\test\Documents\Téléchargements".into()),
+            ..Preferences::default()
+        };
+        let reopened: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert!(!reopened.history_enabled);
+        assert_eq!(reopened.download_directory, prefs.download_directory);
+    }
+
+    #[test]
+    fn adblock_defaults_and_roundtrip() {
+        let prefs = Preferences::default();
+        assert!(prefs.adblock_enabled);
+        assert!(!prefs.adblock_aggressive);
+        assert!(prefs.adblock_allowlist.is_empty());
+        assert_eq!(prefs.adblock_lists, default_adblock_lists());
+        let custom = Preferences {
+            adblock_enabled: false,
+            adblock_aggressive: true,
+            adblock_allowlist: vec!["exemple.com".into()],
+            adblock_lists: vec!["easylist".into()],
+            ..Preferences::default()
+        };
+        let reopened: Preferences =
+            serde_json::from_str(&serde_json::to_string(&custom).unwrap()).unwrap();
+        assert!(!reopened.adblock_enabled);
+        assert!(reopened.adblock_aggressive);
+        assert_eq!(reopened.adblock_allowlist, vec!["exemple.com".to_string()]);
+        assert_eq!(reopened.adblock_lists, vec!["easylist".to_string()]);
+    }
+
+    #[test]
+    fn performance_options_survive_serialization() {
+        let prefs = Preferences {
+            suspend_hidden_pages: true,
+            lightweight_ui: true,
+            ..Preferences::default()
+        };
+        let reopened: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert!(reopened.suspend_hidden_pages);
+        assert!(reopened.lightweight_ui);
+    }
+}

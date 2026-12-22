@@ -1,0 +1,357 @@
+//! Plein écran événementiel, suspension facultative et initialisation à la demande.
+use crate::Browser;
+use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
+use webview2_com::{
+    ContainsFullScreenElementChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler,
+    Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        ICoreWebView2_3, ICoreWebView2_8, ICoreWebView2_19,
+    },
+    TrySuspendCompletedHandler,
+};
+use windows::core::Interface;
+use wry::{WebView, WebViewExtWindows};
+
+impl Browser {
+    pub(crate) fn ensure_content(&self) -> Option<std::rc::Rc<WebView>> {
+        if let Some(content) = self.content() {
+            return Some(content);
+        }
+        let browser = self.weak_self.upgrade()?;
+        let ui = self.ui.upgrade()?;
+        let result = ui
+            .window()
+            .with_winit_window(|window| browser.initialize(window));
+        match result {
+            Some(Ok(())) => self.content(),
+            Some(Err(error)) => {
+                self.report_error(format!("Initialisation WebView2 impossible : {error}"));
+                None
+            }
+            None => {
+                self.report_error("Fenêtre pas encore disponible ; réessaie la navigation.".into());
+                None
+            }
+        }
+    }
+
+    /// Crée le moteur WebView2 sans attendre la première recherche.
+    ///
+    /// Le coût d'initialisation (environnement + contrôleur) se produit pendant
+    /// l'affichage de l'accueil Slint, pas au moment où l'utilisateur valide.
+    pub(crate) fn prewarm_web_engine(&self) {
+        if self.content().is_some() {
+            return;
+        }
+        if self.ensure_content().is_some()
+            && let Some(content) = self.content()
+        {
+            // Le document d'accueil intégré reste masqué jusqu'à la première page.
+            let _ = content.set_visible(false);
+            self.web_hidden.set(true);
+        }
+    }
+
+    /// Surveille une navigation qui ne produirait aucun événement de fin.
+    pub(crate) fn start_navigation_watchdog(&self) {
+        let weak = self.weak_self.clone();
+        self.navigation_timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_secs(30),
+            move || {
+                if let Some(browser) = weak.upgrade() {
+                    browser.navigation_timed_out();
+                }
+            },
+        );
+    }
+
+    fn navigation_timed_out(&self) {
+        let pending = self.pending_navigation.borrow().is_some();
+        let loading = self.state.borrow().loading;
+        if !pending && !loading {
+            return;
+        }
+        self.pending_navigation.borrow_mut().take();
+        if self.content_ready.get() {
+            // La page est déjà peinte : seule la fin des ressources traîne.
+            // Arrêter l'indicateur suffit, sans afficher une fausse erreur.
+            self.state.borrow_mut().loading = false;
+            self.update_ui();
+            return;
+        }
+        // Révéler la page pour que l'utilisateur voie au moins l'erreur.
+        self.content_ready.set(true);
+        {
+            let mut state = self.state.borrow_mut();
+            state.loading = false;
+            if state.error.is_none() {
+                state.error = Some(
+                    "La page ne répond pas (délai de 30 secondes dépassé). \
+                     Vérifie l'adresse et le protocole (HTTP pour un serveur local), puis actualise."
+                        .into(),
+                );
+            }
+        }
+        self.update_ui();
+    }
+
+    pub(crate) fn bind_lifecycle(&self, content: &WebView) -> windows::core::Result<()> {
+        let ui = self.ui.clone();
+        let handler =
+            ContainsFullScreenElementChangedEventHandler::create(Box::new(move |core, _| {
+                if let Some(core) = core {
+                    let mut value = windows::core::BOOL::default();
+                    unsafe {
+                        core.ContainsFullScreenElement(&mut value)?;
+                    }
+                    let _ = ui.upgrade_in_event_loop(move |ui| {
+                        ui.invoke_web_fullscreen_changed(value.as_bool())
+                    });
+                }
+                Ok(())
+            }));
+        unsafe {
+            let core = content.controller().CoreWebView2()?;
+            let mut token = 0;
+            core.add_ContainsFullScreenElementChanged(&handler, &mut token)?;
+            if let Ok(audio) = core.cast::<ICoreWebView2_8>() {
+                let ui = self.ui.clone();
+                let handler =
+                    IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |_, _| {
+                        let _ = ui.upgrade_in_event_loop(|ui| ui.invoke_web_activity_changed());
+                        Ok(())
+                    }));
+                audio.add_IsDocumentPlayingAudioChanged(&handler, &mut token)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_web_fullscreen(&self, value: bool) {
+        if self.fullscreen.replace(value) != value
+            && let Some(ui) = self.ui.upgrade()
+        {
+            ui.window().with_winit_window(|w| {
+                w.set_fullscreen(if value {
+                    Some(slint::winit_030::winit::window::Fullscreen::Borderless(
+                        None,
+                    ))
+                } else {
+                    None
+                })
+            });
+        }
+        self.sync_toolbar_monitor();
+    }
+
+    pub(crate) fn sync_toolbar_monitor(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let hide = if self.fullscreen.get() {
+            ui.get_hide_on_videos()
+        } else {
+            ui.get_hide_on_sites() && !ui.get_is_home()
+        };
+        let monitor =
+            hide && ui.get_active_tab() == 0 && !self.minimized.get() && self.content().is_some();
+        if !monitor {
+            self.fullscreen_timer.stop();
+            if !ui.get_toolbar_visible() {
+                ui.set_toolbar_visible(true);
+                self.layout_content();
+            }
+        } else {
+            if let Some(hwnd) = self.window_handle() {
+                self.update_fullscreen(hwnd);
+            }
+            if !self.fullscreen_timer.running() {
+                let weak = self.weak_self.clone();
+                self.fullscreen_timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_millis(120),
+                    move || {
+                        if let Some(browser) = weak.upgrade()
+                            && let Some(hwnd) = browser.window_handle()
+                        {
+                            browser.update_fullscreen(hwnd);
+                        }
+                    },
+                );
+            }
+        }
+    }
+
+    fn should_suspend(&self) -> bool {
+        self.preferences.borrow().suspend_hidden_pages
+            && self.web_hidden.get()
+            && !self.state.borrow().loading
+            && self.pending_navigation.borrow().is_none()
+            && !self.downloads.has_active()
+    }
+
+    pub(crate) fn resume_web(&self) {
+        self.suspend_timer.stop();
+        self.suspension_requested.set(false);
+        if let Some(content) = self.content() {
+            unsafe {
+                if let Ok(core) = content.controller().CoreWebView2() {
+                    if let Ok(memory) = core.cast::<ICoreWebView2_19>() {
+                        let _ = memory.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                        );
+                    }
+                    if let Ok(suspend) = core.cast::<ICoreWebView2_3>() {
+                        let _ = suspend.Resume();
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn sync_web_visibility(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let state = self.state.borrow();
+        // Afficher dès que le document commence à peindre, même si des ressources
+        // (ou la fin de la navigation) tardent : sinon l'écran reste vide.
+        let visible = !self.minimized.get()
+            && ui.get_active_tab() == 0
+            && !state.url.is_empty()
+            && (!state.loading || self.content_ready.get())
+            && self.pending_navigation.borrow().is_none();
+        drop(state);
+        let hidden = !visible;
+        let changed = self.web_hidden.replace(hidden) != hidden;
+        if (visible || !self.should_suspend())
+            && (self.suspension_requested.get() || self.suspend_timer.running())
+        {
+            self.resume_web();
+        }
+        if let Some(content) = self.content() {
+            if changed && let Err(error) = content.set_visible(visible) {
+                self.report_error(error.to_string());
+            }
+            if self.should_suspend()
+                && !self.suspension_requested.get()
+                && !self.suspend_timer.running()
+            {
+                let weak = self.weak_self.clone();
+                self.suspend_timer.start(
+                    slint::TimerMode::SingleShot,
+                    std::time::Duration::from_secs(10),
+                    move || {
+                        if let Some(browser) = weak.upgrade() {
+                            browser.check_media_before_suspend();
+                        }
+                    },
+                );
+            }
+        }
+    }
+
+    pub(crate) fn web_activity_changed(&self) {
+        if let Some(content) = self.content() {
+            unsafe {
+                if let Ok(audio) = content
+                    .controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.cast::<ICoreWebView2_8>())
+                {
+                    let mut playing = windows::core::BOOL::default();
+                    if audio.IsDocumentPlayingAudio(&mut playing).is_ok() && playing.as_bool() {
+                        self.resume_web();
+                        return;
+                    }
+                }
+            }
+        }
+        self.sync_web_visibility();
+    }
+
+    pub(crate) fn suspend_completed(&self, generation: i32, success: bool) {
+        if !success
+            || generation != self.page_generation.get()
+            || !self.suspension_requested.get()
+            || !self.should_suspend()
+        {
+            self.resume_web();
+        }
+    }
+
+    fn check_media_before_suspend(&self) {
+        if !self.should_suspend() {
+            return;
+        }
+        let Some(content) = self.content() else {
+            return;
+        };
+        // L'API audio couvre aussi les iframes. Sans API compatible, ne pas risquer de couper un média.
+        unsafe {
+            let Ok(audio) = content
+                .controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_8>())
+            else {
+                return;
+            };
+            let mut playing = windows::core::BOOL::default();
+            if audio.IsDocumentPlayingAudio(&mut playing).is_err() || playing.as_bool() {
+                return;
+            }
+        }
+        let generation = self.page_generation.get();
+        let ui = self.ui.clone();
+        // Cadres exclus par prudence : un média inter-origine peut être invisible au document parent.
+        let _ = content.evaluate_script_with_callback("(() => !!document.querySelector('iframe,frame') || [...document.querySelectorAll('audio,video')].some(e => !e.paused && !e.ended))()", move |json| {
+            let _ = ui.upgrade_in_event_loop(move |ui| ui.invoke_web_media_checked(generation, json.into()));
+        });
+    }
+
+    pub(crate) fn suspend_after_media_check(&self, generation: i32, json: &str) {
+        if generation != self.page_generation.get()
+            || !self.should_suspend()
+            || self.suspension_requested.get()
+            || !matches!(serde_json::from_str::<bool>(json), Ok(false))
+        {
+            return;
+        }
+        let Some(content) = self.content() else {
+            return;
+        };
+        let ui = self.ui.clone();
+        let handler = TrySuspendCompletedHandler::create(Box::new(move |status, success| {
+            let success = status.is_ok() && success;
+            let _ = ui.upgrade_in_event_loop(move |ui| {
+                ui.invoke_web_suspend_completed(generation, success)
+            });
+            Ok(())
+        }));
+        unsafe {
+            let Ok(core) = content.controller().CoreWebView2() else {
+                return;
+            };
+            let Ok(suspend) = core.cast::<ICoreWebView2_3>() else {
+                return;
+            };
+            let Ok(audio) = core.cast::<ICoreWebView2_8>() else {
+                return;
+            };
+            let mut playing = windows::core::BOOL::default();
+            if audio.IsDocumentPlayingAudio(&mut playing).is_err() || playing.as_bool() {
+                return;
+            }
+            if let Ok(memory) = core.cast::<ICoreWebView2_19>() {
+                let _ =
+                    memory.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+            }
+            self.suspend_timer.stop();
+            self.suspension_requested.set(true);
+            if suspend.TrySuspend(&handler).is_err() {
+                self.resume_web();
+            }
+        }
+    }
+}

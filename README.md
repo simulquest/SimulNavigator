@@ -1,0 +1,183 @@
+# SimulNavigator
+
+Un petit navigateur de bureau en **Rust**, conçu pour faire des recherches internet sous **Windows 10/11**. Le moteur WebView2 affiche les vrais sites dans la fenêtre, sans serveur ni application Node.js.
+
+## Intégration Windows
+
+**Settings → Général → Définir SimulNavigator par défaut** enregistre l'application (navigateur HTTP/HTTPS et « Ouvrir avec » pour PDF, images, audio, vidéos, fichiers texte et code source) puis ouvre les Paramètres Windows : le choix final du navigateur par défaut revient toujours à l'utilisateur, Windows protégeant ce réglage.
+
+Un clic droit sur un fichier local → **Ouvrir avec → SimulNavigator** lance le navigateur directement sur une URL `file:` ; un lien web ouvert avec SimulNavigator s'affiche aussi directement.
+
+## Fonctionnalités
+
+- **Bloqueur de publicités intégré** : listes EasyList, EasyPrivacy, Liste FR et listes uBlock officielles (filtres, Quick fixes, Unbreak — mises à jour automatiques en arrière-plan), blocage réseau des publicités et traceurs tiers, masquage cosmétique des éléments dans les pages, scriptlets anti-publicité avec permission « trusted » (y compris les règles YouTube de uBlock Quick fixes), garde anti-redirections pour les chaînes de pages publicitaires, mode renforcé, exceptions par site, sélecteur « cliquer pour masquer » et listes personnalisées — réglages dans **Settings → Général**. YouTube modifie régulièrement ses défenses : les pubs vidéo sont réduites par les scriptlets uBlock, sans garantie absolue ; certaines publicités intégrées au flux vidéo peuvent encore échapper au blocage réseau.
+- Barre unique pour rechercher ou ouvrir une adresse web.
+- Google par défaut ; Bing au choix.
+- Retour, avance, actualisation et page d'accueil.
+- Indicateur de chargement et interface en français.
+- Interface **Slint**, avec boutons compacts, adresse arrondie et thème clair/sombre.
+- Une seule WebView2, réservée aux sites ; aucun moteur web pour la barre.
+- Bouton du moteur : clic ou flèches pour passer de Google à Bing.
+- **Multi-onglets légers** : panneau **Onglets**, création (**+ / Ctrl+T**), fermeture (**× / Ctrl+W**) et navigation précédente/suivante indépendante pour chaque onglet pendant la session.
+- **Catégories repliables** : créer, renommer, replier/déplier et utiliser **Ranger ici** pour regrouper l'onglet actif. Supprimer une catégorie conserve ses onglets dans **Sans catégorie**.
+- **Chargement à la demande** : les onglets inactifs ne conservent que leur titre et leur adresse. Une seule WebView2 affiche la page sélectionnée ; changer d'onglet décharge l'ancienne page et recharge la nouvelle. Les vidéos, positions de défilement et formulaires non envoyés ne sont pas conservés. Replier une catégorie ne ferme pas la page active.
+- **Ajouter sans charger** prépare une adresse ou une recherche sans aucun accès au site. Avant sa première visite, le nom affiché est celui du domaine ; le titre réel est mémorisé après le chargement. Les liens demandant une nouvelle fenêtre créent aussi un onglet non chargé.
+- Les titres, adresses, catégories et leur état replié sont sauvegardés dans `tabs.json` (200 onglets et 32 catégories maximum). Au redémarrage, aucune page sauvegardée n'est chargée automatiquement : cliquez sur un onglet pour l'ouvrir. Le bouton **Onglets** masque ou affiche le panneau latéral.
+- La pause de l'historique ne désactive pas la sauvegarde des onglets ouverts : leurs titres et adresses restent dans `tabs.json`. Fermer un onglet retire ces métadonnées de ce fichier, sans effacer l'historique, les cookies ni le cache.
+- Vidéos en plein écran : barre masquée, révélée en approchant la souris du bord supérieur, puis masquée lorsque la souris quitte la barre.
+- Outils de développement de la page : bouton **DevTools** ou **F12** (fenêtre séparée).
+- Habillage bleu-nuit inspiré d'une interface web moderne : halos bleus, panneaux translucides, bordures fines, barre d'adresse arrondie et survols animés. Les onglets applicatifs restent en haut ; thème clair et sombre dans Settings.
+- **Ctrl+I** sur une sélection dans la page ouvre l'IA et préremplit le message, sans envoi automatique. Activable et configurable en **Settings → Général** (Ctrl + une lettre non réservée). Les champs de mot de passe sont exclus ; les sélections dans les cadres inter-origines ne sont pas accessibles.
+- **Ctrl+F** ouvre une petite fenêtre de recherche dans la page (Entrée / Suivant / Précédent). Le raccourci est configurable dans **Settings → Général**. **Ctrl+← / Ctrl+→** et **Alt+← / Alt+→** naviguent dans l'historique ; chacune des deux combinaisons peut être désactivée dans ces réglages.
+- La recherche fait défiler la page et ses conteneurs défilants pour révéler l'occurrence trouvée, en la centrant lorsqu'elle est hors de l'écran.
+- Accueil avec salutation horaire, **Activité récente** (six dernières visites, indépendante du filtre Historique) et grille de **Raccourcis**. Logos SVG stylisés intégrés pour douze services ; initiale colorée pour les autres, sans téléchargement de favicon ni capture de page. **+** ajoute une adresse sans la charger ; **×** supprime un raccourci. Pas de bouton IA dans la barre ; accès par raccourci ou **Settings → Intégration IA → Ouvrir l'assistant**.
+- Masquage de la barre sur les sites, configurable dans **Settings → Général**. Réglage indépendant pour le plein écran dans **Settings → Vidéos** ; désactivez l'option pour une barre toujours visible. Le haut de la fenêtre la révèle et Ctrl+L garde la saisie visible.
+- Raccourcis sur l'accueil : cliquez sur l'étoile au bout de la barre d'adresse pour sauvegarder le site affiché avec son titre. Suppression depuis l'accueil. Les préférences et raccourcis sont conservés dans `preferences.json` dans le dossier de données de l'application.
+- Onglet **Historique** : dernières pages, filtre titre/adresse, réouverture et suppression avec confirmation. Les 1 000 dernières adresses distinctes sont conservées entre les lancements. Pendant la saisie dans la barre, jusqu'à huit entrées correspondantes sont proposées, issues de l'historique **et** des onglets sauvegardés, sans doublon (cinq visibles, le reste défile) ; **Échap** ou un clic sur la page ferme la liste.
+- Un chemin Windows (`C:\Users\…\rapport.pdf`, `\\serveur\partage\film.mp4`, `C:\projet\requete.sql`) ou une URL `file:` saisi dans la barre ouvre directement le PDF, l'image, l'audio, la vidéo ou le fichier texte/code dans WebView2. Les autres types de fichiers sont refusés.
+- **Fichiers Markdown** (`.md`, `.markdown`) : un bouton **MD** apparaît dans la barre près de l'adresse et interprète le fichier (titres, listes, tableaux, blocs de code, liens, images relatives) ; un second clic revient au code brut. Le rendu est local, sans changer l'adresse ni l'historique, et n'exécute ni le HTML brut ni les scripts contenus dans le fichier.
+- **Settings → Général → Mettre l'historique en pause / Activer l'historique** : changement immédiat, conservé entre les lancements. La pause ne modifie pas les entrées existantes et les pages consultées pendant la pause ne sont pas ajoutées rétroactivement.
+- Onglet **Téléchargements** : progression réelle (pourcentage et octets reçus), états terminé/annulé/interrompu et annulation. Le compteur de l'onglet indique les transferts actifs, qui continuent pendant la navigation et dans les autres onglets.
+- Dossier de téléchargement : dossier Windows **Téléchargements** par défaut ; **Parcourir…** ou saisie du chemin puis **Enregistrer le dossier** pour le changer. Le choix est conservé dans `preferences.json` et s'applique aux prochains transferts, sans déplacer ceux en cours. Les noms déjà utilisés reçoivent un suffixe, sans écraser les fichiers existants. La liste conserve les 100 derniers transferts terminés de la session ; aucun fichier téléchargé n'est ouvert automatiquement.
+- **Identifiants et mots de passe** : icône de clé dans la barre pour lire un formulaire rempli, confirmer sa sauvegarde ou remplir un compte enregistré. **Settings → Mots de passe** permet aussi l'ajout manuel, l'import d'un CSV Edge/Chrome, le filtre, la modification du mot de passe et la suppression confirmée.
+- Onglet **Email** : Gmail multi-comptes via OAuth, lecture, recherche et pagination, envoi confirmé, réponses/transferts, brouillons Gmail, pièces jointes, lu/non lu, favoris, archivage, spam/corbeille/restauration et libellés personnels. Autorisations chiffrées localement, aucun mot de passe Google demandé. Configuration initiale : [guide Gmail](docs/gmail-setup.md).
+- **Assistant IA** : fenêtre séparée avec titre et adresse de la page courante, accessible par **Ctrl+I** ou **Settings → Intégration IA → Ouvrir l'assistant**. Chaque message relit et transmet le texte de cette page (100 000 caractères maximum). La navigation réinitialise la conversation et les réponses de l'ancienne page sont ignorées.
+- **Caméra, microphone et partage d'écran** : sur les sites qui les demandent (visioconférence, dictée…), WebView2 affiche son invitation native ; l'autorisation est accordée ou refusée par l'utilisateur puis mémorisée par site. Windows doit aussi autoriser l'accès caméra/microphone aux applications de bureau dans ses paramètres de confidentialité. La géolocalisation, les notifications et la lecture du presse-papiers restent refusées.
+- Onglet **Settings** : endpoint personnalisé, modèle et clé API pour un service compatible **OpenAI Chat Completions**. La clé est chiffrée par Windows et conservée entre les lancements dans `ai-key.json` ; laisser le champ vide supprime la clé enregistrée.
+
+## Sauvegarder les identifiants
+
+Sur une page de connexion, saisissez votre identifiant et votre mot de passe, puis cliquez sur la **clé → Lire les identifiants de la page → Enregistrer les identifiants → Confirmer l'enregistrement**, avant de soumettre la connexion. Vous pouvez aussi les saisir directement dans cette fenêtre ou dans **Settings → Mots de passe**. Un même site peut avoir plusieurs comptes ; enregistrer à nouveau le même identifiant remplace son mot de passe.
+
+La clé propose **Remplir** pour chaque compte du site exact : protocole, domaine et port doivent correspondre, sans partage avec les sous-domaines. HTTPS est obligatoire, sauf HTTP loopback (`localhost`, `127.0.0.1`, `::1`) pour les tests locaux. Lecture et remplissage sont limités aux formulaires simples de la page principale : un identifiant, un seul champ mot de passe, envoi POST vers la même origine. Les cadres, formulaires ambigus et champs de création de mot de passe sont exclus. **Aucun enregistrement, remplissage ou envoi de formulaire automatique** ; les pages de connexion en plusieurs étapes peuvent nécessiter une saisie manuelle.
+
+Le fichier `%LOCALAPPDATA%\SimulNavigator\credentials.json` contient uniquement des entrées chiffrées par **Windows DPAPI**, y compris le site et l'identifiant, et des identifiants numériques. Le déchiffrement dépend du compte Windows ; copier ce fichier sur une autre machine ou un autre compte ne constitue pas une sauvegarde portable. Un fichier illisible est préservé et le coffre est désactivé, sans écrasement. Jusqu'à 500 comptes peuvent être enregistrés, dans la limite de taille du fichier. Le coffre n'est pas envoyé à l'IA et les champs de saisie masquent les secrets, y compris dans l'accessibilité. Le mot de passe saisi est vidé après sauvegarde ; fermer la fenêtre, charger une nouvelle page ou quitter le panneau vide les champs concernés.
+
+Cette protection concerne les données au repos, pas un logiciel malveillant exécuté sous votre compte Windows. Le site et ses scripts peuvent lire les identifiants une fois remplis dans sa page. Le remplissage déclenche les événements de saisie du site : vérifiez la page avant de l'utiliser. Aucun mot de passe maître, synchronisation ou export en clair n'est proposé.
+
+## Configurer l'IA
+
+Dans **Settings → Intégration IA**, renseigne l'endpoint, le modèle exact proposé par ton service et sa clé API, puis clique sur **Enregistrer les paramètres**.
+
+Exemples d'endpoints : `https://api.openai.com/v1`, `https://openrouter.ai/api/v1`, `http://localhost:1234/v1` (LM Studio) ou `http://localhost:11434/v1` (Ollama). Une URL complète terminant par `/chat/completions` est aussi acceptée. HTTP est limité aux adresses locales loopback ; pour un service distant, utilise HTTPS. Les API non compatibles Chat Completions ne sont pas prises en charge.
+
+L'endpoint et le modèle sont enregistrés dans `%LOCALAPPDATA%\SimulNavigator\ai-settings.json`. **La clé est masquée et chiffrée par Windows dans `ai-key.json`** : elle est retrouvée au prochain lancement ; laisser le champ vide puis enregistrer la supprime. Elle est envoyée au seul endpoint configuré, via `Authorization: Bearer` ; les redirections HTTP ne sont pas suivies. Aucun appel IA n'est effectué avant une action explicite.
+
+Utilise **Ctrl+I** ou **Settings → Intégration IA → Ouvrir l'assistant**, écris un message puis clique sur **Envoyer**. Le texte de la page courante est automatiquement joint à chaque message, limité à 100 000 caractères (sans images ni contenu des cadres). Ne discute pas depuis une page confidentielle sans l'accord nécessaire pour son envoi au fournisseur IA. Aucun envoi n'a lieu simplement en ouvrant la fenêtre ou en naviguant. Chaque navigation remet la conversation à zéro ; le titre de la nouvelle page est affiché en haut. La conversation reste en mémoire et **Nouvelle conversation** la vide. Les réponses peuvent contenir des erreurs et doivent être vérifiées.
+
+## Connecter Gmail
+
+Créez un projet Google Cloud, activez l'API Gmail et créez un client OAuth **Application de bureau**. Importez son JSON dans **Email → Configurer Google…**, puis utilisez **Connecter Google** pour chaque compte. En mode Test, ajoutez chaque compte aux utilisateurs de test ; une reconnexion peut être nécessaire après sept jours. Le [guide détaillé](docs/gmail-setup.md) décrit les étapes, permissions, limites et exigences de vérification avant une diffusion publique.
+
+Les messages sont affichés en texte, sans scripts ni images distantes, et ne sont jamais envoyés à l'IA. Les jetons OAuth et adresses sont chiffrés par Windows dans `email-accounts.json` ; les emails ne sont pas mis en cache sur disque. Sauvegardez explicitement vos brouillons dans Gmail avant de quitter. La corbeille est réversible ; seule la suppression des brouillons est définitive. Aucun envoi ni relance automatique d'envoi.
+
+## Optimisations CPU / RAM (code implémenté, validation en attente)
+
+- WebView2 est créée à la **première navigation**, pas au démarrage de l'accueil natif.
+- Plein écran détecté par événement ; surveillance de la souris uniquement pour le masquage actif de la barre, arrêtée sur l'accueil, les panneaux et lors de la minimisation.
+- Listes Historique / Onglets / Téléchargements / Identifiants virtualisées ; filtre Historique différé de 150 ms et modèles mis à jour sans remplacement systématique.
+- Onglets, historique, préférences et paramètres IA : sauvegardes regroupées sur un worker, écriture atomique conservée et file vidée à la fermeture. Une fermeture forcée peut perdre les derniers changements en attente. Coffre et jetons OAuth restent sauvegardés transactionnellement.
+- **Settings → Général → Suspendre les pages cachées après 10 secondes** : option désactivée par défaut. Reprise à l'affichage ou avant navigation, pas de suspension pendant un chargement, un téléchargement, un média détecté ou en présence de cadres (par prudence pour les médias inter-origines). Une page suspendue ne réalise plus ses mises à jour en direct. Le budget mémoire est réduit seulement si le runtime le permet.
+- **Interface légère** : fond uni, panneaux opaques et animations personnalisées de l'habillage désactivées ; cliquer sur **Enregistrer** pour conserver ce choix. Rendu logiciel conservé ; les sites et les widgets standard gardent leurs propres effets.
+- Pièces jointes Gmail partagées en mémoire, encodage MIME sans gros buffer base64 intermédiaire ; clients HTTPS et worker IA réutilisés, changements de libellés sans relecture du message complet.
+- Progression des téléchargements regroupée (environ quatre affichages par seconde), opérations terminées libérées et mises en cache comme données simples.
+- Historique de navigation des onglets limité à **100 entrées par onglet** et **8 Mio de buffers d'adresses au total**, avec élagage prioritaire des onglets inactifs. Cela peut réduire les possibilités de retour dans les longues sessions.
+- Profil release orienté vitesse (`opt-level = 3`, LTO). Utiliser le binaire release pour les mesures, pas le mode debug.
+
+Le suivi est dans [`update.md`](update.md). **Aucune compilation, aucun lancement ni test/benchmark n'a été effectué pour cette phase d'optimisation.** Les anciens rapports et exécutables ne valident pas ces changements ; les gains réels restent à mesurer après accord.
+
+## Lancer
+
+Prérequis : [Rust](https://rustup.rs/) **1.93 ou supérieur**, les **Visual Studio Build Tools** avec « Développement Desktop en C++ », et le [runtime Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). WebView2 est généralement déjà installé sous Windows 11.
+
+Slint est épinglé à **1.15.1**, avec le backend Winit et le rendu logiciel. La première compilation télécharge ses dépendances et peut prendre plusieurs minutes. `.cargo/config.toml` limite la compilation à un processus pour les machines avec peu de mémoire.
+
+Le binaire MSVC réserve une pile virtuelle de 8 Mo pour les constructeurs de l'interface, particulièrement volumineux sans optimisation. Cette réserve n'est pas une allocation immédiate de 8 Mo de RAM.
+
+Depuis ce dossier :
+
+```powershell
+cargo run
+```
+
+Saisissez par exemple `météo à Paris`, `apprendre Rust` ou `wikipedia.org`, puis appuyez sur **Entrée**. Les adresses sans protocole sont ouvertes en HTTPS ; pour un serveur local HTTP, indiquez explicitement `http://localhost:3000`.
+
+## Créer l'exécutable
+
+```powershell
+cargo build --release
+.\target\release\SimulNavigator.exe
+```
+
+L'exécutable nécessite WebView2 sur la machine où il est lancé. L'interface Slint, les icônes et la page d'accueil HTML sont intégrées au binaire : aucun fichier d'interface à copier.
+
+Raccourcis : **Ctrl+L** pour la recherche, **Entrée** pour valider, **F5 / Ctrl+R** pour actualiser, **F11** pour basculer en plein écran, **Alt+← / Alt+→** pour naviguer, **Alt+Début** pour l'accueil. **Tab** parcourt les contrôles Slint ; **Échap** depuis l'adresse rend le focus à la page. Les raccourcis de navigation fonctionnent aussi depuis WebView2.
+
+## Vérifier le projet
+
+```powershell
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+Diagnostics de l'interface actuelle, à exécuter successivement (profils isolés, serveurs locaux si nécessaires, aucune frappe clavier globale) :
+
+```powershell
+.\diagnostics\test-downloads-history.ps1
+.\diagnostics\test-credentials.ps1
+.\diagnostics\test-email.ps1
+.\diagnostics\test-browser-tabs.ps1
+.\diagnostics\test-restyle.ps1
+.\diagnostics\test-web-lifecycle.ps1
+```
+
+Ces scripts utilisent l'accessibilité Windows. Pour tester le binaire final, ajouter `-ExecutablePath .\target\release\SimulNavigator.exe`. Le diagnostic Email ne se connecte à aucun vrai compte Google.
+
+`test-web-lifecycle.ps1` observe les battements JavaScript d'un serveur local : création différée, suspension facultative après 10 secondes, reprise, minimisation, exclusions cadres/vidéo muette et persistance du mode léger.
+
+La migration initiale de la barre Slint avait été validée avec **14 tests unitaires** et **63 vérifications interactives**, clavier/souris et recherches en ligne inclus, à **150 % (144 DPI)**. Ces résultats historiques ne couvrent pas les nouveaux onglets. Les calculs de taille sont aussi couverts par tests unitaires à 100, 125 et 200 %.
+
+`test-restyle.ps1` vérifie le nouvel accueil, les raccourcis, les états vides et la pause de l'historique, les thèmes, la confirmation et l'annulation de la suppression d'historique, et l'ouverture de l'assistant. Il teste trois tailles de fenêtre au DPI réel de la machine, dans les limites de l'écran disponible. Il utilise des données de démonstration dans un profil temporaire et produit les captures `diagnostics/restyle-*.png`, sans clavier global ni chargement des sites de démonstration.
+
+Le [bilan historique du restylage](diagnostics/rapport-restyle.md) documente une version antérieure et ses **246 vérifications interactives réussies** ; il ne valide pas les optimisations actuelles.
+
+La validation du 22 novembre 2026 sur le release optimisé compte **316 vérifications UI réussies** dans les six diagnostics ci-dessus. Le [bilan des optimisations](diagnostics/rapport-validation-optimisations.md) détaille les résultats, corrections et limites. Ces tests fonctionnels ne sont pas des mesures de gains CPU/RAM.
+
+Les scripts `test-native-toolbar.ps1`, `measure-native-toolbar.ps1` et `test-slint-toolbar.ps1` restent des diagnostics historiques : ils ciblent les anciennes barres et ne conviennent pas à l'habillage actuel. Les chiffres de `diagnostics/rapport-ram-cpu.md` concernent **l'ancienne barre HTML**, pas cette version. Aucune économie de RAM n'est revendiquée pour Slint.
+
+## Périmètre
+
+Ce projet affiche une seule page web à la fois, avec plusieurs onglets web chargés à la demande et regroupés en catégories, des panneaux Navigateur / Historique / Email / Téléchargements / Settings et une fenêtre IA séparée. Pas d'extensions. Les téléchargements sont pris en charge par WebView2 ; la caméra, le microphone et la capture d'écran passent par l'invitation d'autorisation native de WebView2 (mémorisée par site), tandis que la géolocalisation, les notifications et la lecture du presse-papiers restent refusées.
+
+Ce n'est **pas un navigateur privé** : WebView2 conserve les cookies, le cache et les données des sites dans `%LOCALAPPDATA%\SimulNavigator`. Lorsque l'historique est actif, les adresses visitées sont également enregistrées dans `history.json` ; effacer ou mettre en pause cet historique n'efface pas les cookies ni le cache. Les recherches sont envoyées au moteur choisi, et les messages IA au service configuré. L'interface Slint n'exécute ni HTML ni JavaScript ; les sites visités ne disposent d'aucun canal vers les commandes Rust : le seul canal entrant est celui du bloqueur de publicités, cantonné au cosmétique (listes de classes/ids à masquer et sélecteur d'élément manuel, messages préfixés strictement validés, sans autre effet que du CSS injecté dans la page elle-même). `SIMUL_NAVIGATOR_DATA_DIR` (ou l'ancienne variable `MINI_NAVIGATOR_DATA_DIR`) permet d'isoler les données applicatives pour les tests ; choisissez également un dossier de téléchargement isolé.
+
+## Organisation
+
+- `src/main.rs` : fenêtre, moteur web et commandes.
+- `src/tabs.rs` : métadonnées des onglets, catégories, navigation indépendante et sauvegarde locale.
+- `src/browser_tabs.rs`, `src/ui/tabs.slint` : panneau d'onglets et chargement à la demande dans la WebView2 partagée.
+- `src/search.rs` : détection des adresses et construction des recherches, avec tests.
+- `src/input.rs` : raccourcis Windows communs à Slint et WebView2.
+- `src/history.rs` : historique local, filtre et persistance.
+- `src/downloads.rs` : suivi WebView2, destinations et sélecteur de dossier Windows.
+- `src/credentials.rs` : coffre DPAPI, validation des sites et scripts de formulaire.
+- `src/credential_import.rs` : import CSV Edge/Chrome, analyse locale et sélection de fichier.
+- `src/credential_ui.rs` : actions de sauvegarde, import, gestion et remplissage des identifiants.
+- `src/ui/credentials.slint` : fenêtre des identifiants et champ de mot de passe masqué.
+- `src/email_store.rs`, `src/email_oauth.rs` : coffre Email DPAPI et connexion Google PKCE.
+- `src/email_api.rs`, `src/email_mime.rs` : API Gmail, lecture MIME et rédaction sécurisée.
+- `src/email_ui.rs`, `src/email_files.rs`, `src/ui/email.slint` : panneau Email, worker et dialogues de pièces jointes.
+- `docs/gmail-setup.md` : configuration Google et guide d'utilisation.
+- `src/preferences.rs` : préférences, pause de l'historique et dossier de téléchargement.
+- `src/ai.rs`, `src/api_key.rs` : paramètres, client HTTP Chat Completions et clé chiffrée conservée entre les lancements.
+- `src/storage.rs` : lecture bornée et écriture atomique des fichiers JSON.
+- `src/background_save.rs` : sauvegardes regroupées hors interface et remontée des erreurs.
+- `src/web_lifecycle.rs`, `src/com_apartment.rs` : moteur à la demande, plein écran, visibilité/suspension et initialisation COM.
+- `src/ui_models.rs` : mise à jour différentielle des modèles Slint.
+- `src/ui/browser.slint` : barre de navigation, onglets applicatifs et thèmes.
+- `src/ui/design.slint` : palette commune, halos et boutons accessibles.
+- `src/ui/home.slint`, `src/presentation.rs` : accueil adaptatif, logos, salutation et dates relatives calculées localement.
+- `src/ui/icons/` : icônes SVG intégrées.
+- `src/ui/icons/brands/` : signes de marque stylisés pour les raccourcis, sans ressource externe ni affiliation avec ces services.
+- `src/ui/home.html` : document technique intégré à la WebView2 lorsqu'elle est masquée sur l'accueil Slint.
