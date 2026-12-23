@@ -1,0 +1,38 @@
+name: Vérifier le binaire Windows publié
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Tag de la version
+        required: true
+      sha256:
+        description: SHA-256 local attendu
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Télécharger et comparer le SHA-256
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          EXPECTED: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:VERSION -notmatch '^v\d+\.\d+\.\d+$') { throw 'Tag invalide' }
+          gh release download $env:VERSION -p SimulNavigator.exe
+          $digest = (Get-FileHash ./SimulNavigator.exe -Algorithm SHA256).Hash
+          if ($digest -ne $env:EXPECTED) { throw "SHA-256 inattendu : $digest" }
+          Write-Host "SHA-256 confirmé : $digest"
+      - name: Onglets persistants
+        run: ./diagnostics/test-browser-tabs.ps1 -ExecutablePath ./SimulNavigator.exe -Persistent
+      - name: MP4 local, onglets déchargés et préférences
+        run: ./diagnostics/test-browser-tabs.ps1 -ExecutablePath ./SimulNavigator.exe -Media

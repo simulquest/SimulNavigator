@@ -2,6 +2,10 @@
 
 Un petit navigateur de bureau en **Rust**, conçu pour faire des recherches internet sous **Windows 10/11**. Le moteur WebView2 affiche les vrais sites dans la fenêtre, sans serveur ni application Node.js.
 
+**[Télécharger SimulNavigator 0.2.0 pour Windows x64](https://github.com/simulquest/SimulNavigator/releases/download/v0.2.0/SimulNavigator.exe)** · [Notes de version](https://github.com/simulquest/SimulNavigator/releases/tag/v0.2.0) · [Plan et validation](PLAN.md)
+
+Utilisez une version à jour du [runtime Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). Si Windows signale qu'une bibliothèque `MSVCP140` ou `VCRUNTIME140` manque, installez le [redistribuable Visual C++ x64 de Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
 ## Intégration Windows
 
 **Settings → Général → Définir SimulNavigator par défaut** enregistre l'application (navigateur HTTP/HTTPS et « Ouvrir avec » pour PDF, images, audio, vidéos, fichiers texte et code source) puis ouvre les Paramètres Windows : le choix final du navigateur par défaut revient toujours à l'utilisateur, Windows protégeant ce réglage.
@@ -16,17 +20,18 @@ Un clic droit sur un fichier local → **Ouvrir avec → SimulNavigator** lance 
 - Retour, avance, actualisation et page d'accueil.
 - Indicateur de chargement et interface en français.
 - Interface **Slint**, avec boutons compacts, adresse arrondie et thème clair/sombre.
-- Une seule WebView2, réservée aux sites ; aucun moteur web pour la barre.
+- Les pages web s'affichent dans WebView2. Slint dessine la barre d'outils et les panneaux.
 - Bouton du moteur : clic ou flèches pour passer de Google à Bing.
 - **Multi-onglets légers** : panneau **Onglets**, création (**+ / Ctrl+T**), fermeture (**× / Ctrl+W**) et navigation précédente/suivante indépendante pour chaque onglet pendant la session.
 - **Catégories repliables** : créer, renommer, replier/déplier et utiliser **Ranger ici** pour regrouper l'onglet actif. Supprimer une catégorie conserve ses onglets dans **Sans catégorie**.
-- **Chargement à la demande** : les onglets inactifs ne conservent que leur titre et leur adresse. Une seule WebView2 affiche la page sélectionnée ; changer d'onglet décharge l'ancienne page et recharge la nouvelle. Les vidéos, positions de défilement et formulaires non envoyés ne sont pas conservés. Replier une catégorie ne ferme pas la page active.
+- **Chargement à la demande** (défaut) : les onglets inactifs ne conservent que leur titre et leur adresse. Une seule WebView2 affiche la page sélectionnée ; changer d'onglet décharge l'ancienne page et recharge la nouvelle. Activez **Settings → Général → Onglets persistants** pour garder une WebView2 par onglet : la page n'est pas rechargée au changement d'onglet et conserve vidéo, défilement et formulaires. Désactiver l'option libère les WebViews inactives. Replier une catégorie ne ferme pas la page active.
+- **Aperçu au survol** : à droite du panneau, retrouvez le titre, l'adresse et la dernière capture disponible. Une page encore jamais ouverte reste déchargée. Les miniatures sont conservées en mémoire et supprimées à la fermeture de l'onglet.
 - **Ajouter sans charger** prépare une adresse ou une recherche sans aucun accès au site. Avant sa première visite, le nom affiché est celui du domaine ; le titre réel est mémorisé après le chargement. Les liens demandant une nouvelle fenêtre créent aussi un onglet non chargé.
 - Les titres, adresses, catégories et leur état replié sont sauvegardés dans `tabs.json` (200 onglets et 32 catégories maximum). Au redémarrage, aucune page sauvegardée n'est chargée automatiquement : cliquez sur un onglet pour l'ouvrir. Le bouton **Onglets** masque ou affiche le panneau latéral.
 - La pause de l'historique ne désactive pas la sauvegarde des onglets ouverts : leurs titres et adresses restent dans `tabs.json`. Fermer un onglet retire ces métadonnées de ce fichier, sans effacer l'historique, les cookies ni le cache.
 - Vidéos en plein écran : barre masquée, révélée en approchant la souris du bord supérieur, puis masquée lorsque la souris quitte la barre.
-- Outils de développement de la page : bouton **DevTools** ou **F12** (fenêtre séparée).
-- Habillage bleu-nuit inspiré d'une interface web moderne : halos bleus, panneaux translucides, bordures fines, barre d'adresse arrondie et survols animés. Les onglets applicatifs restent en haut ; thème clair et sombre dans Settings.
+- Outils de développement de la page : **F12** (fenêtre séparée).
+- Habillage moderne à thèmes de couleur : barre d'outils flottante en icônes, halos colorés, panneaux translucides, bordures fines et survols animés. Six thèmes intégrés (Menthe, Forêt, Océan, Nébuleuse, Ambre, Corail), thème clair/sombre et chargement de thèmes personnalisés au format JSON dans **Settings → Général → Apparence** (voir [docs/themes.md](docs/themes.md)).
 - **Ctrl+I** sur une sélection dans la page ouvre l'IA et préremplit le message, sans envoi automatique. Activable et configurable en **Settings → Général** (Ctrl + une lettre non réservée). Les champs de mot de passe sont exclus ; les sélections dans les cadres inter-origines ne sont pas accessibles.
 - **Ctrl+F** ouvre une petite fenêtre de recherche dans la page (Entrée / Suivant / Précédent). Le raccourci est configurable dans **Settings → Général**. **Ctrl+← / Ctrl+→** et **Alt+← / Alt+→** naviguent dans l'historique ; chacune des deux combinaisons peut être désactivée dans ces réglages.
 - La recherche fait défiler la page et ses conteneurs défilants pour révéler l'occurrence trouvée, en la centrant lorsqu'elle est hors de l'écran.
@@ -34,7 +39,8 @@ Un clic droit sur un fichier local → **Ouvrir avec → SimulNavigator** lance 
 - Masquage de la barre sur les sites, configurable dans **Settings → Général**. Réglage indépendant pour le plein écran dans **Settings → Vidéos** ; désactivez l'option pour une barre toujours visible. Le haut de la fenêtre la révèle et Ctrl+L garde la saisie visible.
 - Raccourcis sur l'accueil : cliquez sur l'étoile au bout de la barre d'adresse pour sauvegarder le site affiché avec son titre. Suppression depuis l'accueil. Les préférences et raccourcis sont conservés dans `preferences.json` dans le dossier de données de l'application.
 - Onglet **Historique** : dernières pages, filtre titre/adresse, réouverture et suppression avec confirmation. Les 1 000 dernières adresses distinctes sont conservées entre les lancements. Pendant la saisie dans la barre, jusqu'à huit entrées correspondantes sont proposées, issues de l'historique **et** des onglets sauvegardés, sans doublon (cinq visibles, le reste défile) ; **Échap** ou un clic sur la page ferme la liste.
-- Un chemin Windows (`C:\Users\…\rapport.pdf`, `\\serveur\partage\film.mp4`, `C:\projet\requete.sql`) ou une URL `file:` saisi dans la barre ouvre directement le PDF, l'image, l'audio, la vidéo ou le fichier texte/code dans WebView2. Les autres types de fichiers sont refusés.
+- Un chemin Windows (`C:\Users\…\rapport.pdf`, `\\serveur\partage\film.mp4`, `C:\projet\requete.sql`) ou une URL `file:` saisi dans la barre ouvre directement le PDF, l'image, l'audio, la vidéo ou le fichier texte/code dans WebView2. Les autres types de fichiers sont refusés. Pour une vidéo ou un audio (y compris `file:///C:/…/film.mp4`), un **mini lecteur** apparaît sous la page : lecture/pause, position, volume, vitesse (0,25× à 2×), plein écran et masquage du lecteur.
+- Le mini lecteur pilote l'élément HTML5 du document principal. La lecture des fichiers dépend des codecs de WebView2 et de Windows. **F11** permet de sortir du plein écran. Masquer la barre laisse le média en lecture ; elle peut réapparaître à la prochaine navigation.
 - **Fichiers Markdown** (`.md`, `.markdown`) : un bouton **MD** apparaît dans la barre près de l'adresse et interprète le fichier (titres, listes, tableaux, blocs de code, liens, images relatives) ; un second clic revient au code brut. Le rendu est local, sans changer l'adresse ni l'historique, et n'exécute ni le HTML brut ni les scripts contenus dans le fichier.
 - **Settings → Général → Mettre l'historique en pause / Activer l'historique** : changement immédiat, conservé entre les lancements. La pause ne modifie pas les entrées existantes et les pages consultées pendant la pause ne sont pas ajoutées rétroactivement.
 - Onglet **Téléchargements** : progression réelle (pourcentage et octets reçus), états terminé/annulé/interrompu et annulation. Le compteur de l'onglet indique les transferts actifs, qui continuent pendant la navigation et dans les autres onglets.
@@ -42,7 +48,8 @@ Un clic droit sur un fichier local → **Ouvrir avec → SimulNavigator** lance 
 - **Identifiants et mots de passe** : icône de clé dans la barre pour lire un formulaire rempli, confirmer sa sauvegarde ou remplir un compte enregistré. **Settings → Mots de passe** permet aussi l'ajout manuel, l'import d'un CSV Edge/Chrome, le filtre, la modification du mot de passe et la suppression confirmée.
 - Onglet **Email** : Gmail multi-comptes via OAuth, lecture, recherche et pagination, envoi confirmé, réponses/transferts, brouillons Gmail, pièces jointes, lu/non lu, favoris, archivage, spam/corbeille/restauration et libellés personnels. Autorisations chiffrées localement, aucun mot de passe Google demandé. Configuration initiale : [guide Gmail](docs/gmail-setup.md).
 - **Assistant IA** : fenêtre séparée avec titre et adresse de la page courante, accessible par **Ctrl+I** ou **Settings → Intégration IA → Ouvrir l'assistant**. Chaque message relit et transmet le texte de cette page (100 000 caractères maximum). La navigation réinitialise la conversation et les réponses de l'ancienne page sont ignorées.
-- **Caméra, microphone et partage d'écran** : sur les sites qui les demandent (visioconférence, dictée…), WebView2 affiche son invitation native ; l'autorisation est accordée ou refusée par l'utilisateur puis mémorisée par site. Windows doit aussi autoriser l'accès caméra/microphone aux applications de bureau dans ses paramètres de confidentialité. La géolocalisation, les notifications et la lecture du presse-papiers restent refusées.
+- **Caméra et microphone** : les demandes sont refusées par défaut. Dans **Settings → Général → Autorisations du navigateur**, cliquez sur **Autoriser le micro et la caméra** pour activer les deux, ou choisissez les accès séparément puis cliquez sur **Enregistrer**. WebView2 gère la confirmation par site. Les boutons **Paramètres Windows — microphone/caméra** ouvrent les réglages de confidentialité des applications de bureau. Un changement concerne les prochaines demandes ; fermez la page pour arrêter une capture en cours.
+- **Partage d'écran** : réglage indépendant désactivé par défaut. Le blocage nécessite un runtime WebView2 récent exposant `ScreenCaptureStarting`. Le choix de la fenêtre à partager reste dans WebView2.
 - Onglet **Settings** : endpoint personnalisé, modèle et clé API pour un service compatible **OpenAI Chat Completions**. La clé est chiffrée par Windows et conservée entre les lancements dans `ai-key.json` ; laisser le champ vide supprime la clé enregistrée.
 
 ## Sauvegarder les identifiants
@@ -73,24 +80,24 @@ Les messages sont affichés en texte, sans scripts ni images distantes, et ne so
 
 ## Optimisations CPU / RAM (code implémenté, validation en attente)
 
-- WebView2 est créée à la **première navigation**, pas au démarrage de l'accueil natif.
+- Le moteur peut être préparé en arrière-plan sur l'accueil. Les pages enregistrées attendent leur première sélection.
 - Plein écran détecté par événement ; surveillance de la souris uniquement pour le masquage actif de la barre, arrêtée sur l'accueil, les panneaux et lors de la minimisation.
 - Listes Historique / Onglets / Téléchargements / Identifiants virtualisées ; filtre Historique différé de 150 ms et modèles mis à jour sans remplacement systématique.
 - Onglets, historique, préférences et paramètres IA : sauvegardes regroupées sur un worker, écriture atomique conservée et file vidée à la fermeture. Une fermeture forcée peut perdre les derniers changements en attente. Coffre et jetons OAuth restent sauvegardés transactionnellement.
 - **Settings → Général → Suspendre les pages cachées après 10 secondes** : option désactivée par défaut. Reprise à l'affichage ou avant navigation, pas de suspension pendant un chargement, un téléchargement, un média détecté ou en présence de cadres (par prudence pour les médias inter-origines). Une page suspendue ne réalise plus ses mises à jour en direct. Le budget mémoire est réduit seulement si le runtime le permet.
-- **Interface légère** : fond uni, panneaux opaques et animations personnalisées de l'habillage désactivées ; cliquer sur **Enregistrer** pour conserver ce choix. Rendu logiciel conservé ; les sites et les widgets standard gardent leurs propres effets.
+- **Interface légère** : fond uni, panneaux opaques et animations personnalisées de l'habillage désactivées ; cliquer sur **Enregistrer** pour conserver ce choix. Les sites et les widgets standard gardent leurs propres effets.
 - Pièces jointes Gmail partagées en mémoire, encodage MIME sans gros buffer base64 intermédiaire ; clients HTTPS et worker IA réutilisés, changements de libellés sans relecture du message complet.
 - Progression des téléchargements regroupée (environ quatre affichages par seconde), opérations terminées libérées et mises en cache comme données simples.
 - Historique de navigation des onglets limité à **100 entrées par onglet** et **8 Mio de buffers d'adresses au total**, avec élagage prioritaire des onglets inactifs. Cela peut réduire les possibilités de retour dans les longues sessions.
 - Profil release orienté vitesse (`opt-level = 3`, LTO). Utiliser le binaire release pour les mesures, pas le mode debug.
 
-Le suivi est dans [`update.md`](update.md). **Aucune compilation, aucun lancement ni test/benchmark n'a été effectué pour cette phase d'optimisation.** Les anciens rapports et exécutables ne valident pas ces changements ; les gains réels restent à mesurer après accord.
+Le suivi des optimisations est dans [`update.md`](update.md). Les gains de performances restent à mesurer. Les onglets persistants consomment davantage de mémoire.
 
 ## Lancer
 
 Prérequis : [Rust](https://rustup.rs/) **1.93 ou supérieur**, les **Visual Studio Build Tools** avec « Développement Desktop en C++ », et le [runtime Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). WebView2 est généralement déjà installé sous Windows 11.
 
-Slint est épinglé à **1.15.1**, avec le backend Winit et le rendu logiciel. La première compilation télécharge ses dépendances et peut prendre plusieurs minutes. `.cargo/config.toml` limite la compilation à un processus pour les machines avec peu de mémoire.
+Slint est épinglé à **1.15.1**, avec le backend Winit et le rendu Skia. La première compilation télécharge ses dépendances et peut prendre plusieurs minutes. `.cargo/config.toml` limite la compilation à un processus pour les machines avec peu de mémoire.
 
 Le binaire MSVC réserve une pile virtuelle de 8 Mo pour les constructeurs de l'interface, particulièrement volumineux sans optimisation. Cette réserve n'est pas une allocation immédiate de 8 Mo de RAM.
 
@@ -128,11 +135,13 @@ Diagnostics de l'interface actuelle, à exécuter successivement (profils isolé
 .\diagnostics\test-credentials.ps1
 .\diagnostics\test-email.ps1
 .\diagnostics\test-browser-tabs.ps1
+.\diagnostics\test-browser-tabs.ps1 -Persistent
+.\diagnostics\test-browser-tabs.ps1 -Media
 .\diagnostics\test-restyle.ps1
 .\diagnostics\test-web-lifecycle.ps1
 ```
 
-Ces scripts utilisent l'accessibilité Windows. Pour tester le binaire final, ajouter `-ExecutablePath .\target\release\SimulNavigator.exe`. Le diagnostic Email ne se connecte à aucun vrai compte Google.
+Ces scripts utilisent l'accessibilité Windows. Pour tester le binaire distribué, ajouter `-ExecutablePath .\SimulNavigator.exe`. Le diagnostic Email ne se connecte à aucun vrai compte Google. `-Persistent` compte les requêtes lors du passage entre deux onglets. `-Media` utilise une mire vidéo locale de 15 s (`diagnostics/test-video.mp4`, générée avec `testsrc2` de FFmpeg) et un profil isolé.
 
 `test-web-lifecycle.ps1` observe les battements JavaScript d'un serveur local : création différée, suspension facultative après 10 secondes, reprise, minimisation, exclusions cadres/vidéo muette et persistance du mode léger.
 
@@ -148,15 +157,16 @@ Les scripts `test-native-toolbar.ps1`, `measure-native-toolbar.ps1` et `test-sli
 
 ## Périmètre
 
-Ce projet affiche une seule page web à la fois, avec plusieurs onglets web chargés à la demande et regroupés en catégories, des panneaux Navigateur / Historique / Email / Téléchargements / Settings et une fenêtre IA séparée. Pas d'extensions. Les téléchargements sont pris en charge par WebView2 ; la caméra, le microphone et la capture d'écran passent par l'invitation d'autorisation native de WebView2 (mémorisée par site), tandis que la géolocalisation, les notifications et la lecture du presse-papiers restent refusées.
+Ce projet affiche une page web à la fois, avec plusieurs onglets web (chargés à la demande, ou persistants en mémoire si l'option est activée) regroupés en catégories, des panneaux Navigateur / Historique / Email / Téléchargements / Settings, un mini lecteur multimédia et une fenêtre IA séparée. Pas d'extensions. Les téléchargements sont pris en charge par WebView2 ; la caméra, le microphone et la capture d'écran ne sont accordés que si vous les avez activés dans Settings (Windows peut aussi exiger son autorisation), tandis que la géolocalisation, les notifications et la lecture du presse-papiers restent refusées.
 
-Ce n'est **pas un navigateur privé** : WebView2 conserve les cookies, le cache et les données des sites dans `%LOCALAPPDATA%\SimulNavigator`. Lorsque l'historique est actif, les adresses visitées sont également enregistrées dans `history.json` ; effacer ou mettre en pause cet historique n'efface pas les cookies ni le cache. Les recherches sont envoyées au moteur choisi, et les messages IA au service configuré. L'interface Slint n'exécute ni HTML ni JavaScript ; les sites visités ne disposent d'aucun canal vers les commandes Rust : le seul canal entrant est celui du bloqueur de publicités, cantonné au cosmétique (listes de classes/ids à masquer et sélecteur d'élément manuel, messages préfixés strictement validés, sans autre effet que du CSS injecté dans la page elle-même). `SIMUL_NAVIGATOR_DATA_DIR` (ou l'ancienne variable `MINI_NAVIGATOR_DATA_DIR`) permet d'isoler les données applicatives pour les tests ; choisissez également un dossier de téléchargement isolé.
+Ce n'est **pas un navigateur privé** : WebView2 conserve les cookies, le cache et les données des sites dans `%LOCALAPPDATA%\SimulNavigator`. Lorsque l'historique est actif, les adresses visitées sont également enregistrées dans `history.json` ; effacer ou mettre en pause cet historique n'efface pas les cookies ni le cache. Les recherches sont envoyées au moteur choisi, et les messages IA au service configuré. Les messages reçus des pages concernent le filtrage cosmétique et l'état du lecteur HTML5. Les commandes du lecteur sont définies dans l'application. `SIMUL_NAVIGATOR_DATA_DIR` (ou l'ancienne variable `MINI_NAVIGATOR_DATA_DIR`) permet d'isoler les données applicatives pour les tests ; choisissez également un dossier de téléchargement isolé.
 
 ## Organisation
 
 - `src/main.rs` : fenêtre, moteur web et commandes.
 - `src/tabs.rs` : métadonnées des onglets, catégories, navigation indépendante et sauvegarde locale.
-- `src/browser_tabs.rs`, `src/ui/tabs.slint` : panneau d'onglets et chargement à la demande dans la WebView2 partagée.
+- `src/browser_tabs.rs`, `src/ui/tabs.slint` : panneau d'onglets, chargement à la demande ou persistant (une WebView2 par onglet), aperçus au survol.
+- `src/media.rs` : autorisations micro/caméra, détection vidéo/audio et états du mini lecteur.
 - `src/search.rs` : détection des adresses et construction des recherches, avec tests.
 - `src/input.rs` : raccourcis Windows communs à Slint et WebView2.
 - `src/history.rs` : historique local, filtre et persistance.

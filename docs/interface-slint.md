@@ -4,19 +4,19 @@
 >
 > **Source de vérité** : les fichiers `src/ui/*.slint` et les raccordements Rust (`src/main.rs`, `src/browser_tabs.rs`, `src/credential_ui.rs`, `src/email_ui.rs`, `src/input.rs`). Les captures `diagnostics/restyle-*.png` montrent une **version antérieure** de l’habillage (ex. moteur DuckDuckGo, ancien texte d’aide IA) : elles servent uniquement d’indication visuelle.
 >
-> **Date de rédaction** : 22 décembre 2026 — état du dépôt à cette date.
+> **Date de rédaction** : 23 décembre 2026 — état du dépôt à cette date.
 
 ---
 
 ## 0. Résumé opérationnel pour l’IA qui va restyler
 
-- **Stack** : Rust (édition 2024, MSVC Windows), **Slint 1.15.1** (backend Winit, renderer logiciel), `slint-build`, WebView2 via `wry` 0.57.
+- **Stack** : Rust (édition 2024, MSVC Windows), **Slint 1.15.1** (backend Winit, renderer Skia), `slint-build`, WebView2 via `wry` 0.57.
 - **Langue de l’interface** : français (quelques libellés historiques en anglais : `Settings`, `DevTools`).
 - **Périmètre à modifier pour un restyle** : en priorité `src/ui/design.slint`, `src/ui/browser.slint`, `src/ui/home.slint`, `src/ui/tabs.slint`, `src/ui/assistant.slint`, `src/ui/find.slint`, `src/ui/credentials.slint`, `src/ui/email.slint`, `src/ui/icons/*.svg`.
 - **À ne jamais renommer ni supprimer** : composants exportés, globales exportées, structures exportées, propriétés, callbacks, fonctions publiques et champs de structures (le Rust s’y raccorde par nom, en kebab-case → snake_case). Voir §7 pour le contrat complet.
 - **Contraintes structurantes** :
-  1. La page web est une **fenêtre native WebView2 superposée** par le Rust sous la barre d’outils (`TOOLBAR_HEIGHT = 88.0` dans `src/main.rs`) et à droite du panneau d’onglets (`sidebar-width`). On ne peut pas dessiner d’overlay Slint par-dessus la page web.
-  2. Les fenêtres Suggestions, Assistant IA, Recherche dans la page et Identifiants sont des **fenêtres Slint séparées**, pas des panneaux.
+  1. La page web est une **fenêtre native WebView2 superposée** par le Rust sous la barre d’outils (`TOOLBAR_HEIGHT = 48.0` dans `src/main.rs`) et à droite du panneau d’onglets (`sidebar-width`). On ne peut pas dessiner d’overlay Slint par-dessus la page web : le mini lecteur réserve donc 64 px sous la WebView, et l’aperçu d’onglet est une fenêtre séparée.
+  2. Les fenêtres Suggestions, Aperçu d’onglet, Assistant IA, Recherche dans la page et Identifiants sont des **fenêtres Slint séparées**, pas des panneaux.
   3. Chaque fenêtre doit garder les globales `Design` et `Palette` (le Rust règle `Design.lightweight` et `Palette.color-scheme` sur chacune).
   4. Le mode `lightweight` (Interface légère) doit désactiver animations, transparences et halos.
   5. Les listes longues utilisent `ListView` avec répéteur direct `for` (virtualisation).
@@ -29,7 +29,7 @@
 
 SimulNavigator est un navigateur de bureau Windows :
 
-- **Slint** dessine la barre d’outils, l’accueil, l’historique, les téléchargements, Settings, Email, le panneau d’onglets et quatre fenêtres secondaires.
+- **Slint** dessine la barre d’outils, l’accueil, l’historique, les téléchargements, Settings, Email, le panneau d’onglets, le mini lecteur multimédia et cinq fenêtres secondaires (Suggestions, Aperçu, Assistant, Recherche, Identifiants).
 - **WebView2** (enfant natif de la fenêtre principale) affiche les sites, uniquement quand l’onglet actif est `0` (Navigateur) et qu’une URL est chargée.
 - Le reste (favoris, historique, onglets, IA, Gmail, coffre DPAPI…) est en Rust et alimente les propriétés/modèles Slint.
 
@@ -38,7 +38,7 @@ SimulNavigator est un navigateur de bureau Windows :
 | Fichier | Rôle | Exports principaux |
 | --- | --- | --- |
 | `build.rs` | Compile `src/ui/browser.slint` via `slint_build::compile`, embeds `app.rc`/`app.manifest`, réserve 8 Mio de pile MSVC (`/STACK:8388608`) pour les constructeurs Slint | — |
-| `src/ui/browser.slint` | **Point d’entrée** : fenêtre principale, `SuggestionsWindow`, composants privés `TabButton`/`NavButton`, panneaux Historique/Téléchargements/Settings, instanciation `EmailPanel`, ré-exports | `Design`, `Palette`, `BrowserWindow`, `SuggestionsWindow`, `HistoryRow`, `SuggestionRow`, `DownloadRow`, `AssistantWindow`, `FindWindow`, `CredentialsWindow`, `CredentialRow`, `EmailService`, `EmailLabelRow`, `EmailMessageRow`, `EmailAttachmentRow`, `TabTreeRow`, `SiteRow` |
+| `src/ui/browser.slint` | **Point d’entrée** : fenêtre principale, `SuggestionsWindow`, `TabPreviewWindow`, mini lecteur, composants privés `NavButton`, panneaux Historique/Téléchargements/Settings, instanciation `EmailPanel`, ré-exports | `Design`, `Palette`, `BrowserWindow`, `SuggestionsWindow`, `TabPreviewWindow`, `HistoryRow`, `SuggestionRow`, `DownloadRow`, `AssistantWindow`, `FindWindow`, `CredentialsWindow`, `CredentialRow`, `EmailService`, `EmailLabelRow`, `EmailMessageRow`, `EmailAttachmentRow`, `TabTreeRow`, `SiteRow` |
 | `src/ui/design.slint` | Design system : global `Design`, fond ambiant, bouton commun | `Design`, `AmbientBackground`, `DesignButton` |
 | `src/ui/home.slint` | Accueil Slint (remplace l’ancienne page HTML) | `SiteRow`, `HomePanel` |
 | `src/ui/tabs.slint` | Panneau latéral des onglets/catégories | `TabTreeRow`, `BrowserTabPanel` |
@@ -47,15 +47,16 @@ SimulNavigator est un navigateur de bureau Windows :
 | `src/ui/credentials.slint` | Fenêtre Identifiants + champ mot de passe sûr | `CredentialRow`, `PasswordEdit`, `CredentialsWindow` |
 | `src/ui/email.slint` | Panneau Email Gmail complet (global `EmailService` + sous-vues) | `EmailLabelRow`, `EmailMessageRow`, `EmailAttachmentRow`, `EmailService`, `EmailPanel` |
 | `src/ui/icons/*.svg` | 12 icônes monochromes (colorisées par `colorize`) + 12 logos de marques | — |
-| `src/ui/home.html` | Ancienne page d’accueil HTML embarquée au démarrage dans WebView2 (`with_html(HOME_HTML)`) ; sert de marqueur « accueil » (URL remise à vide) — **indépendante de l’UI Slint** | — |
+| `src/ui/home.html` | Document de remplacement (`load_html(HOME_HTML)`) pour quitter un site dans une WebView existante. L’accueil visible est dessiné par Slint. | — |
 | `src/ui/credentials-form.js` | Helper JS injecté dans la page pour lire/remplir un formulaire — **pas de l’UI** | — |
 
 ### Fichiers Rust liés à l’UI
 
 | Fichier | Responsabilité UI |
 | --- | --- |
-| `src/main.rs` | Crée `BrowserWindow`, `AssistantWindow`, `FindWindow`, `SuggestionsWindow`, `CredentialsWindow` ; initialise modèles et préférences ; raccorde la majorité des callbacks ; gère `active-tab`, thème, mode léger, visibilité WebView, position des suggestions, taille de fenêtre |
-| `src/browser_tabs.rs` | Panneau d’onglets (`refresh_tabs`), `layout_content` (bornes WebView), minuterie d’onglets, `toggle_markdown`, chargement des onglets |
+| `src/main.rs` | Crée `BrowserWindow`, `AssistantWindow`, `FindWindow`, `SuggestionsWindow`, `TabPreviewWindow`, `CredentialsWindow` ; initialise modèles et préférences (dont autorisations médias et onglets persistants) ; raccorde la majorité des callbacks ; gère `active-tab`, thème, mode léger, visibilité WebView, position des suggestions, taille de fenêtre |
+| `src/browser_tabs.rs` | Panneau d’onglets (`refresh_tabs`), `layout_content` (bornes WebView), onglets persistants et captures d’aperçu, `toggle_markdown`, chargement des onglets |
+| `src/media.rs` | Autorisations micro/caméra/capture, détection vidéo/audio, états et commandes du mini lecteur |
 | `src/credential_ui.rs` | Callbacks `BrowserWindow` du coffre (onglet Settings) et callbacks de `CredentialsWindow` |
 | `src/email_ui.rs` | Contrôleur Gmail : alimente la global `EmailService` et raccorde tous ses callbacks |
 | `src/input.rs` | Raccourcis clavier (barre + WebView) → `ui.invoke_action(code)` |
@@ -69,12 +70,9 @@ SimulNavigator est un navigateur de bureau Windows :
 ┌──────────────────────────────────────────────────────────────────────┐
 │ BrowserWindow (Slint, 1100×760 par défaut, min 640×420, Segoe UI 13)│
 │                                                                      │
-│  toolbar (hauteur 88 px, visible ou 0)   panelDesign / bord bas 1px │
-│  ┌ ligne 1 (y=7, h=24) ───────────────────────────────────────────┐  │
-│  │ logo N │ Navigateur │ Onglets (n) │ Historique │ Email │ …     │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-│  ┌ ligne 2 (y=39, h=36) ──────────────────────────────────────────┐  │
-│  │ ← → ↻ ⌂ │ [ 🔍 adresse ……………………………… ★ ] │ MD │ 🔑 │ Google│  │
+│  toolbar (48 px si visible, sinon 0)                                 │
+│  ┌ ligne unique (y=6, h=36) ──────────────────────────────────────┐  │
+│  │ Onglets ← → ↻ ⌂ │ [ G/B adresse … ★ ] │ MD │ clé │ vues       │  │
 │  └────────────────────────────────────────────────────────────────┘  │
 │  barre de chargement 2 px en bas si loading                        │
 ├───────────────┬──────────────────────────────────────────────────────┤
@@ -124,24 +122,24 @@ export global Design {
 
 | Jeton | Sombre (`dark == true`) | Clair | Remarque |
 | --- | --- | --- | --- |
-| `surface` | `#0b1018` | `#edf3fb` | Fond général |
-| `panel` | `#161f2bcc` (opaque `#161f2b` si léger) | `#ffffffcf` (opaque `#ffffff` si léger) | Panneaux/cartes translucides |
-| `field` | `#1b2635` | `#ffffff` | Champs, boutons secondaires |
-| `foreground` | `#eef4fc` | `#182a43` | Texte principal |
-| `muted` | `#a1b0c5` | `#526681` | Texte secondaire |
-| `border` | `#d7e8ff20` | `#314e752a` | Bordures fines |
-| `hover` | `#30425b` | `#dce9fb` | Survol / focus |
-| `accent` | `#8cc7ff` | `#2564b5` | Bleu d’action, liens, focus |
+| `surface` | `#08150e` | `#eef8f1` | Fond du thème Menthe par défaut |
+| `panel` | `#ffffff12` | `#ffffffb8` | Opaque en mode léger |
+| `field` | `surface.brighter(90%)` | `#ffffff` | Champs, boutons secondaires |
+| `foreground` | `#eef3ff` | `#161b2e` | Texte principal |
+| `muted` | `#b3bbc0` | `#535c62` | Texte secondaire |
+| `border` | `#ffffff24` | `#1b23401f` | Bordures fines |
+| `hover` | `surface.mix(accent, 80%)` | idem | Survol / focus |
+| `accent` | `#8dffb5` | `#0b7a4b` | Accent du thème Menthe |
 
 **Points importants :**
 
-- `Design.dark` est dérivé de `Palette.color-scheme` (widget standard Slint). Le Rust règle ce `Palette` sur les **5 fenêtres** au démarrage (`Dark`) et dans `toggle_theme()`. `BrowserWindow.dark` (propriété `in-out <bool>`, défaut `true`) est une copie séparée utilisée pour le libellé du bouton de thème ; le Rust la bascule aussi dans `toggle_theme()`.
-- `Design.lightweight` est réglé par le Rust sur les **5 fenêtres** via `apply_visual_options()` à partir de `BrowserWindow.lightweight-ui`.
+- `Design.dark` est dérivé de `Palette.color-scheme`. `toggle_theme()` synchronise la palette des six fenêtres et les WebViews chargées.
+- `apply_visual_options()` applique le mode léger et le thème aux six fenêtres. `theme-index` désigne une des six palettes intégrées. `custom-theme` active les six couleurs du [thème importé](themes.md).
 - `BrowserWindow` recopie `Design.*` dans des propriétés privées (`root.surface`, `root.field`, `root.foreground`, `root.muted`, `root.border`, `root.hover`, `root.accent`).
 
 ### 2.2 `AmbientBackground`
 
-`Rectangle` plein cadre (`background: Design.surface; clip: true`) avec **deux halos radiaux** décoratifs (haut-droite bleu `#458bca88`/`#7fb9fb66`, bas-gauche `#327eaf77`/`#91cfff55`) **masqués si `Design.lightweight`**.
+`Rectangle` plein cadre avec deux halos radiaux (`Design.halo-1` à 33 % et `Design.halo-2` à 27 %), masqués si `Design.lightweight`.
 
 ### 2.3 `DesignButton`
 
@@ -177,7 +175,7 @@ export global Design {
 | `dark` | `in-out bool` | `true` | Thème courant (libellés) |
 | `address-focused` | `out bool` | — | `address-input.has-focus` |
 | `toolbar-visible` | `in bool` | `true` | Barre visible ; pilote `toolbar-height` et la visibilité du panneau d’onglets |
-| `toolbar-height` | `out length` | `88px` si visible sinon `0px` | **Lu par le Rust** pour les bornes WebView |
+| `toolbar-height` | `out length` | `48px` si visible sinon `0px` | Synchronisé avec `TOOLBAR_HEIGHT` pour les bornes WebView |
 | `address-left`, `address-top`, `address-width`, `address-height` | `out length` | — | Position du champ d’adresse ; le Rust y aligne `SuggestionsWindow` |
 | `active-tab` | `in-out int` | `0` | `0` Navigateur, `1` Historique, `2` Assistant (jamais stocké), `3` Settings, `4` Téléchargements, `5` Email |
 | `tabs-visible` | `in-out bool` | `true` | Affiche/masque le panneau d’onglets |
@@ -222,7 +220,7 @@ export global Design {
 
 **Préférences / apparence**
 
-`hide-on-sites`, `hide-on-videos`, `address-suggestions`, `suspend-hidden-pages`, `lightweight-ui` (`in-out bool`) ; `ai-shortcut-enabled`, `find-shortcut-enabled`, `ctrl-navigation`, `alt-navigation` (`in-out bool`) ; `ai-shortcut-key` (défaut `"I"`), `find-shortcut-key` (défaut `"F"`) ; `preferences-status`, `default-browser-status: in string`.
+`hide-on-sites`, `hide-on-videos`, `address-suggestions`, `suspend-hidden-pages`, `persistent-tabs`, `allow-microphone`, `allow-camera`, `allow-display-capture`, `lightweight-ui` (`in-out bool`) ; `ai-shortcut-enabled`, `find-shortcut-enabled`, `ctrl-navigation`, `alt-navigation` (`in-out bool`) ; `ai-shortcut-key` (défaut `"I"`), `find-shortcut-key` (défaut `"F"`) ; `media-permissions-status`, `preferences-status`, `default-browser-status: in string` ; mini lecteur : `media-visible/playing/muted` (`in bool`), `media-volume/rate/progress` (`in float`), `media-current-label/duration-label/media-title` (`in string`), callbacks `media-toggle`, `media-seek(float)`, `media-set-volume(float)`, `media-toggle-mute`, `media-cycle-rate`, `media-fullscreen`, `media-close`.
 
 **Intégration IA (côté fenêtre principale)**
 
@@ -275,7 +273,7 @@ export global Design {
 | `ai-result(string,string,bool)`, `page-extracted(int,string)`, `ai-context(int,string,string)`, `selected-text(int,string)` | | Réponses async via `invoke_` depuis Rust |
 | `ai-view-changed` | `()` | `changed ai-transcript` / `ai-status` / `ai-busy` → synchronise l’assistant |
 | `find-page(string,bool)`, `find-result(bool)` | | Recherche dans la page (`find-page` n’est plus invoqué par l’UI) |
-| `web-fullscreen-changed(bool)`, `web-activity-changed`, `web-media-checked(int,string)`, `web-suspend-completed(int,bool)` | | Événements WebView (appelés via `invoke_` depuis Rust) |
+| `web-fullscreen-changed(int,bool)`, `web-activity-changed(int)` | | Plein écran et activité audio par identifiant d’onglet |
 | `save-result(string,bool,string)` | | Résultat de sauvegarde async |
 
 > **Règle** : même les callbacks « legacy » ou appelés uniquement depuis Rust doivent rester déclarés avec la même signature, car `main.rs` les raccorde.
@@ -299,7 +297,7 @@ export global Design {
 | 3 | Accueil | bouton ⌂, Alt+Début |
 | 4 | Focus champ d’adresse | clic sur le champ, Ctrl+L |
 | 5 | Focus page (WebView) | Échap dans l’adresse |
-| 6 | Ouvrir DevTools | bouton DevTools, F12 |
+| 6 | Ouvrir DevTools | F12 |
 | 7 | Capturer le texte sélectionné pour l’IA | Ctrl+lettre configurable |
 | 8 | Ouvrir `FindWindow` | Ctrl+F configurable |
 | 9 | Nouvel onglet | Ctrl+T, bouton `+` du panneau |
@@ -308,43 +306,27 @@ export global Design {
 
 ### 3.5 Anatomie de la barre d’outils (coordonnées actuelles)
 
-La barre est un `Rectangle` `toolbar` pleine largeur, fond `Design.panel`, filet bas 1 px `root.border`.
+La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.width-16 spacing=2`). Son fond arrondi de 42 px utilise `Design.panel`, `Design.shadow` et `root.border`.
 
-**Ligne 1 — navigation entre vues** (`HorizontalLayout x=16 y=7 height=24 width=parent.width-32 spacing=8`)
-
-1. Logo : carré 20×20, rayon 7, fond dégradé `135deg #92d4ff → #7a8efa` (ou `accent` uni en mode léger), texte `N` couleur `root.surface`, gras 700.
-2. Texte `SimulNavigator` (gras 600) **uniquement si `root.width > 1200px`**.
-3. `TabButton` (pastille arrondie rayon 12, hauteur 24, largeur = texte + 18 px, fond `accent @ 18%` si sélectionné, `foreground @ 10%` au survol, 150 ms) :
-   - « Navigateur » (ou « Nav. » si largeur < 850) → `select-tab(0)`
-   - « Onglets (n) » → `select-tab(0)` + bascule `tabs-visible` (sélectionné si `tabs-visible && active-tab == 0`)
-   - « Historique » (ou « Hist. ») → `select-tab(1)`
-   - « Email » → `select-tab(5)`
-   - « Téléchargements » (ou « Téléch. ») + « (n) » si téléchargements actifs → `select-tab(4)`
-   - « Settings » → `select-tab(3)`
-   - « DevTools » → `action(6)`
-4. Espace extensible (`Rectangle { horizontal-stretch: 1 }`).
-5. Si `has-error` : texte `status` rouge `#f09090`, élidé, largeur max `width / 3`.
-
-**Ligne 2 — navigation web** (`HorizontalLayout x=12 y=39 height=36 width=parent.width-24 spacing=6`)
-
-1. `NavButton` 34×36, rayon 12, icône 18×18 centrée colorisée, fond transparent / `hover` au survol ou focus, opacité 0.3 si désactivé :
+1. `NavButton` 34×36, rayon 18, avec libellé accessible :
+   - `icons/panel.svg` « Onglets (n) » revient au navigateur et bascule `tabs-visible` ;
    - `icons/back.svg` « Retour (Alt+←) » (`can-go-back`)
    - `icons/forward.svg` « Avancer (Alt+→) » (`can-go-forward`)
    - `icons/reload.svg` « Actualiser (F5) »
    - `icons/home.svg` « Accueil (Alt+Début) »
-2. `address-field` : `Rectangle` extensible (`horizontal-stretch: 1`, `min-width: 100px`), rayon 18, bordure 1 px (`accent` si focus, sinon `border`), fond `field @ 72%` (opaque en mode léger). Contient :
+2. `address-field` : `Rectangle` extensible (`horizontal-stretch: 1`, `min-width: 100px`), rayon 18, bordure 1 px (`accent` si focus, sinon `border`), fond `field`. Contient :
    - `TouchArea` sur tout le fond → `action(4)` (les clics dans le texte restent au `TextInput`) ;
-   - icône `search.svg` 18×18 à `x=12 y=9` ;
+   - sélecteur de moteur G/B de 28×28 à `x=4 y=4`, activable au clic, avec les flèches ou Entrée/Espace ;
    - placeholder « Rechercher ou saisir une adresse… » à `x=39`, largeur `parent.width - 88`, visible si `address == ""` ;
    - `TextInput` `address-input` à `x=39`, largeur `parent.width - 88`, `text <=> root.address`, `edited → address-edited`, `accepted → search(address, engine-index)`, `Échap → focus-page()` ;
    - `NavButton` étoile à `x = parent.width - 38` : `icons/star.svg`, activé si `!is-home`, couleur `#e8bc54` si site sauvegardé, sinon `muted`.
 3. Si `markdown-page` : `NavButton` `icons/markdown.svg`, couleur `accent` si rendu, sinon `foreground` → `toggle-markdown()`.
 4. `NavButton` `icons/key.svg` « Identifiants de ce site » : activé si `vault-available && can-use-credentials`, couleur `accent` si `has-saved-credentials`.
-5. Sélecteur de moteur : `Rectangle` 120×36, rayon 18, bordure focus `accent` sinon `border`, fond `hover` au survol sinon `field` ; texte centré « Google »/« Bing » ; petite icône `reload.svg` 14×14 à droite (`x = width - 23, y = 11`) ; clic bascule `engine-index` (0↔1) ; flèches ←/→/↑/↓ et Entrée/Espace au clavier ; focus géré par `engine-focus`.
+5. Message d’erreur éventuel puis boutons Navigateur (0), Historique (1), Email (5), Téléchargements (4, indicateur d’activité) et Settings (3).
 
 **Bas de barre** : si `loading`, `Rectangle` 2 px de haut, pleine largeur, couleur `accent`.
 
-> ⚠️ **Hauteur de barre** : `toolbar-height` vaut `88px` dans `browser.slint` **et** `TOOLBAR_HEIGHT: f64 = 88.0` dans `src/main.rs` (bornes WebView). Si vous changez la hauteur de la barre dans Slint, changez aussi cette constante Rust, sinon la WebView sera décalée ou recouverte.
+> **Hauteur de barre** : maintenir `toolbar-height` (48 px) et `TOOLBAR_HEIGHT` (48.0) synchronisés pour éviter un décalage de la WebView.
 
 ### 3.6 Panneaux et zones conditionnelles
 
@@ -366,14 +348,14 @@ La barre est un `Rectangle` `toolbar` pleine largeur, fond `Design.panel`, filet
 - **Onglet 3 — Settings** : `ScrollView` plein cadre, `VerticalLayout padding 24 spacing 14` :
   - rangée de 4 boutons de section : « Général » (`0`), « Vidéos » (`1`), « Intégration IA » (`2`), « Mots de passe » (`3`, appelle `clear-credential-editor()`) ;
   - chaque section est dans un `Rectangle` dont la hauteur vaut `section.min-height` quand active sinon `0px`, avec `clip: true; vertical-stretch: 0` (astuce Slint pour ne pas construire/mesurer les sections cachées — à conserver pour les performances et la taille des constructeurs) :
-    - **Général (0)** : « Bloqueur de publicités » (22 px) + description + bouton activer/désactiver + mode renforcé + statut + compteur + bouton par site + « Masquer un élément… » + règles personnalisées + `TextEdit` 72 px pour listes personnalisées + enregistrer/mettre à jour + note ; « Historique de navigation » (22 px) + état + bouton pause/reprise + statut ; « Barre de navigation sur les sites » (22 px) + cases `hide-on-sites`, `address-suggestions`, `suspend-hidden-pages` ; « Raccourci vers l’assistant » (18/600) + case + « Ctrl + » + `LineEdit` (`ai-shortcut-key`) ; case recherche + « Ctrl + » + `LineEdit` (`find-shortcut-key`) ; cases `ctrl-navigation`, `alt-navigation` ; bouton « Enregistrer » + `preferences-status` ; « Apparence » (22 px) + case « Interface légère (moins d’effets et d’animations) » + bouton thème (« Activer le thème clair »/« sombre ») ; « Navigateur » (22 px) + bouton « Définir SimulNavigator par défaut » + `default-browser-status`.
+    - **Général (0)** : « Bloqueur de publicités » (22 px) + description + bouton activer/désactiver + mode renforcé + statut + compteur + bouton par site + « Masquer un élément… » + règles personnalisées + `TextEdit` 72 px pour listes personnalisées + enregistrer/mettre à jour + note ; « Historique de navigation » (22 px) + état + bouton pause/reprise + statut ; « Barre de navigation sur les sites » (22 px) + cases `hide-on-sites`, `address-suggestions`, `suspend-hidden-pages`, `persistent-tabs` ; « Autorisations du navigateur » + cases microphone/caméra/capture d’écran + boutons « Autoriser le micro et la caméra » et paramètres Windows + `media-permissions-status` ; « Raccourci vers l’assistant » (18/600) + case + « Ctrl + » + `LineEdit` (`ai-shortcut-key`) ; case recherche + « Ctrl + » + `LineEdit` (`find-shortcut-key`) ; cases `ctrl-navigation`, `alt-navigation` ; bouton « Enregistrer » + `preferences-status` ; « Apparence » (22 px) + case « Interface légère (moins d’effets et d’animations) » + six thèmes intégrés + thème personnalisé JSON + bouton thème (« Activer le thème clair »/« sombre ») ; « Navigateur » (22 px) + bouton « Définir SimulNavigator par défaut » + `default-browser-status`.
     - **Vidéos (1)** : « Vidéos en plein écran » (22 px) + case « Masquer automatiquement la barre en plein écran » (`hide-on-videos`) + « Enregistrer » + statut.
     - **Intégration IA (2)** : « Settings · Intégration IA » (24/600) ; libellés + `LineEdit` pour `ai-endpoint` (placeholder `https://api.openai.com/v1`), `ai-model`, `ai-key` (`input-type: password`) ; boutons « Enregistrer les paramètres » (désactivé si `ai-busy`), « Ouvrir l’assistant » (`select-tab(2)`) ; `settings-status`.
     - **Mots de passe (3)** : titre 24/600 ; libellé ajout/modification ; `LineEdit` origine (`https://exemple.com`, lecture seule en édition), `LineEdit` identifiant, `PasswordEdit` ; boutons « Sauvegarder l’identifiant » (activé si coffre dispo et 3 champs non vides), « Nouvel identifiant », « Importer un CSV… » ; confirmation d’enregistrement repliée ; `credentials-status` ; `LineEdit` filtre ; confirmation de suppression repliée ; état vide ; `ListView` hauteur 320 px, lignes 84 px rayon 10 fond `root.field`, origine en `accent`, identifiant en `foreground`, boutons « Modifier » / « Supprimer ».
 
 ### 3.7 Libellés accessibles et clavier de la fenêtre principale
 
-- Chaque `TabButton`/`NavButton`/`DesignButton` expose `accessible-role: button`, `accessible-label` et `accessible-action-default` ; `TextInput` d’adresse expose `accessible-label: "Recherche ou adresse web"`, `accessible-value <=> root.address`, `accessible-action-set-value`.
+- Chaque `NavButton`/`DesignButton` expose `accessible-role: button`, `accessible-label` et `accessible-action-default` ; `TextInput` d’adresse expose `accessible-label: "Recherche ou adresse web"`, `accessible-value <=> root.address`, `accessible-action-set-value`.
 - `Entrée`/`Espace` activent les boutons personnalisés via `FocusScope` ; `Tab` parcourt les contrôles.
 - Le champ d’adresse garde le focus visuel via bordure `accent`.
 
@@ -489,10 +471,16 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 
 ### 7.1 `SuggestionsWindow` (`browser.slint`)
 
-- `Window` `no-frame: true`, titre « Suggestions », fond **opaque** `#18222f` (sombre) / `#ffffff` (clair), `default-font-size: 13px`.
+- `Window` `no-frame: true`, titre « Suggestions », fond opaque `Design.surface`, `default-font-size: 13px`.
 - `rows: in [SuggestionRow]` (`title`, `url`), callbacks `choose(string url)` et `dismiss`, fonction publique `focus-list()`.
 - `VerticalLayout padding 4` → `FocusScope` (`Échap → dismiss`) → `ListView` : lignes 28 px, rayon 6, fond `hover` au survol, titre élidé extensible + URL à droite (40 %, muted, alignée à droite).
-- Position/taille calculées par le Rust (`refresh_suggestions`) à partir de `address-left/top/width/height` et du nombre de lignes visibles (max 5) : `hauteur = 8 + lignes × 28` (min 36), largeur = largeur du champ (min 220), 4 px sous le champ.
+- Position/taille calculées par le Rust (`refresh_suggestions`, `suggestion_popup_geometry`) à partir de `address-left/top/width/height`, de l’**origine cliente Win32** (`ClientToScreen`) et du nombre de lignes visibles (max 5) : `hauteur = 8 + lignes × 28` (min 36), largeur = largeur du champ (min 220), 4 px sous le champ et jamais au-dessus de la barre d’outils visible.
+
+#### Aperçus et commandes multimédias
+
+`TabPreviewWindow` apparaît au survol à droite du panneau d’onglets (320 × 238 px logiques). `CapturePreview` produit un PNG en mémoire, redimensionné à 300 × 150 maximum. Le cache est indexé par onglet et invalidé à la navigation et à la fermeture. L’aperçu sans image affiche le titre et l’adresse.
+
+`MediaPlayerBar` réserve 64 px au bas de la zone web. `src/media.rs` synchronise la lecture, la position, le volume et la vitesse via les événements HTML5 du document principal. Le lecteur suit l’onglet actif et disparaît en plein écran.
 
 ### 7.2 `AssistantWindow` (`assistant.slint`)
 
@@ -523,9 +511,9 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 
 1. `BrowserWindow::new()`, règle `Palette.color-scheme = Dark`.
 2. Crée modèles `VecModel` (onglets, historique, téléchargements, raccourcis, récents, identifiants, suggestions) et les affecte aux propriétés `[Row]`.
-3. Crée `AssistantWindow`, `FindWindow`, `SuggestionsWindow`, `CredentialsWindow` ; les fenêtres secondaires utilisent `on_close_requested → HideWindow`.
+3. Crée `AssistantWindow`, `FindWindow`, `SuggestionsWindow`, `TabPreviewWindow`, `CredentialsWindow` ; les fenêtres secondaires utilisent `on_close_requested → HideWindow`.
 4. Charge les préférences et régle les propriétés `hide_*`, `lightweight_ui`, raccourcis clavier, `history_enabled`, `adblock_*`, dossier de téléchargement, paramètres IA.
-5. `apply_visual_options()` propage `Design.lightweight` aux 5 fenêtres.
+5. `apply_visual_options()` propage le thème et `Design.lightweight` aux six fenêtres.
 6. Raccorde les callbacks de `BrowserWindow` (dans `main.rs`, `browser_tabs.rs`, `credential_ui.rs`, `email_ui.rs`) et des fenêtres secondaires.
 7. `ui.run()`.
 
@@ -534,9 +522,9 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 - **`update_ui()`** (après navigation/chargement) règle : `page-title` (tronqué à 100 car. + « — SimulNavigator », suffixe « — Chargement… »), `can-go-back/forward`, `is-home`, `greeting` si accueil, `current-site-saved`, `can-summarize`, `markdown-page/rendered`, `loading`, `has-error`, `status`, `address` (si champ non focus), puis `sync_assistant()`, `sync_web_visibility()`, `sync_toolbar_monitor()`, `sync_credentials_page()`.
 - **Modèles** (`ui_models::update_rows`) : mise à jour **différentielle** des `VecModel` (on modifie les lignes existantes au lieu de recréer la liste). Les identifiants d’accessibilité et les lignes doivent rester des `Rectangle`/contrôles simples dans un `ListView` avec `for row in root.rows`.
 - **`select_tab(tab)`** : si `tab == 2` → `sync_assistant()`, `assistant.show()`, retour (l’onglet actif ne change pas). Sinon borne `0..5`, quitte le focus WebView si on ouvre un panneau, vide les lignes historique en quittant l’onglet 1, vide les lignes coffre en quittant l’onglet 3, règle `active-tab`, masque suggestions, `sync_web_visibility()`, rafraîchit accueil/historique/coffre/téléchargements selon l’onglet, `layout_content()`.
-- **`toggle_theme()`** : inverse `dark`, règle `Palette.color-scheme` sur les 5 fenêtres, et le thème de la WebView.
-- **`apply_visual_options()`** : `global::<Design>().set_lightweight(...)` sur les 5 fenêtres.
-- **`layout_content()` / `content_bounds_with_sidebar`** : la WebView occupe `left = sidebar_width × scale`, `top = TOOLBAR_HEIGHT × scale` (si `toolbar-visible`), le reste de la fenêtre. `TOOLBAR_HEIGHT = 88.0` est **en dur dans `main.rs`**, la largeur du panneau vient de `ui.get_sidebar_width()`.
+- **`toggle_theme()`** : inverse `dark` et adapte les six fenêtres et l’ensemble des WebViews.
+- **`layout_content()` / `content_bounds_with_sidebar_and_bottom`** : les bornes tiennent compte du panneau latéral, de la barre d’outils et du lecteur lorsqu’ils sont visibles, avec conversion en pixels physiques.
+- **`load_active_tab_inner()`** : si la persistance est activée, restaure l’état du contrôleur sélectionné, y compris un chargement en cours. Sinon, les contrôleurs inactifs sont libérés. Une navigation explicite reste possible vers la même URL.
 - **`sync_web_visibility()`** (`web_lifecycle.rs`) : WebView visible seulement si non minimisée, `active-tab == 0`, URL non vide, chargement prêt (ou déjà peint) et aucune navigation en attente. Dès qu’un panneau est ouvert ou qu’on est sur l’accueil, la WebView est masquée et Slint peint le contenu.
 - **Barre auto-masquée** : `update_fullscreen`/surveillance souris règlent `toolbar-visible` (masquée sur les sites si `hide-on-sites`, révélée près du bord haut ou si le champ d’adresse a le focus, ou en plein écran vidéo selon `hide-on-videos`). Comme `sidebar-width` dépend de `toolbar-visible`, le panneau d’onglets disparaît aussi quand la barre est masquée.
 - **Suggestions** : `on_address_edited` arme un timer ; `refresh_suggestions` calcule les lignes, positionne et dimensionne `SuggestionsWindow`, l’affiche et refocalise l’adresse.
@@ -568,7 +556,7 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 
 1. **`text <=> root.champ`** sur les champs `in-out` (`address`, `history-filter`, `download-directory`, `credential-*`, `ai-*`, `EmailService.*`, `query`, etc.).
 2. **Handlers `changed`** : `changed tabs-visible → tabs-layout-changed`, `changed lightweight-ui → visual-options-changed`, `changed ai-transcript/ai-status/ai-busy → ai-view-changed`, `changed credential-filter → filter-credentials`, `changed history-filter → filter-history`, `changed settings-section → clear-credential-editor`.
-3. **Sorties de mise en page** : `toolbar-height` (88 px ou 0), `sidebar-width` (248 px ou 0), `address-left/top/width/height`, `address-focused`. Si la hauteur de barre ou la largeur du panneau changent dans Slint, vérifier la constante `TOOLBAR_HEIGHT` dans `main.rs` (la largeur, elle, est lue dynamiquement).
+3. **Sorties de mise en page** : `toolbar-height` (48 px ou 0), `sidebar-width` (248 px ou 0), `media-visible`, `address-left/top/width/height`, `address-focused`. Vérifier les constantes `TOOLBAR_HEIGHT` et `MEDIA_BAR_HEIGHT` en cas de modification.
 4. **WebView2 native** : pas d’élément Slint dessiné par-dessus la zone de contenu quand l’onglet 0 affiche un site ; pas de menus déroulants/popups Slint au-dessus de la WebView ; les dialogues superposés (ex. ajout de raccourci) ne sont autorisés que dans `HomePanel`.
 5. **Fenêtres secondaires** : garder 4 `Window` séparées et `no-frame` pour les suggestions ; ne pas les fusionner en panneaux.
 6. **Mode léger** : `Design.lightweight` désactive halos (`AmbientBackground`), transparences (`panel` opaque), animations (`0ms`). Toute nouvelle animation/dégradé doit être conditionné à `!Design.lightweight`.
@@ -582,7 +570,7 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 14. **Textes en français**, formats et limites actuels (ex. 5 suggestions visibles, 100 onglets, etc. sont gérés en Rust).
 15. **Tailles minimales** : fenêtre principale 640×420, secondaires comme indiqué ; seuils responsive 850 px (libellés courts), 1200 px (nom de l’application), 820 px (accueil 2 colonnes), 600 px (marge accueil), 510/300 px (colonnes activité), 112 px (grille raccourcis).
 16. **Ressources** : icônes SVG embarquées via `@image-url("icons/…")` (relatif à `src/ui/`), aucune police/ressource distante, aucun nouvelle dépendance Cargo.
-17. **Slint 1.15.1** uniquement, fonctionnalités compatibles avec `compat-1-2`, rendu logiciel (éviter les effets coûteux ; dégradés/transparences Slint acceptés, pas de flou natif).
+17. **Slint 1.15.1** uniquement, fonctionnalités compatibles avec `compat-1-2`, rendu Skia (les ombres `drop-shadow-*` sont prises en charge ; le mode « Interface légère » désactive halos, ombres et animations).
 18. **Syntaxe** : conserver les `;` en fin de ligne dans les blocs Slint et les blocs `if` séparés ; `browser.slint` compile tous les fichiers importés.
 
 ### 9.3 Ce qui peut être modifié librement pour le restyle
@@ -652,7 +640,7 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 | Je veux changer… | Fichier / emplacement |
 | --- | --- |
 | Couleurs, rayons, boutons communs, halos | `src/ui/design.slint` |
-| Barre d’outils, champ d’adresse, sélecteur moteur, `SuggestionsWindow` | `src/ui/browser.slint` (composants `TabButton`, `NavButton`, bloc `toolbar := Rectangle`) |
+| Barre d’outils, champ d’adresse, sélecteur moteur, `SuggestionsWindow` | `src/ui/browser.slint` (`NavButton`, bloc `toolbar := Rectangle`) |
 | Accueil (cartes, grille, dialogue raccourci) | `src/ui/home.slint` |
 | Panneau d’onglets/catégories | `src/ui/tabs.slint` |
 | Historique, Téléchargements, Settings | `src/ui/browser.slint` (blocs `if root.active-tab == 1/4/3`) |

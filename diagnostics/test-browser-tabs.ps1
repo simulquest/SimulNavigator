@@ -1,4 +1,4 @@
-param([string]$ExecutablePath = '', [switch]$Persistent)
+param([string]$ExecutablePath = '', [switch]$Persistent, [switch]$Media)
 
 # Profil isolé et serveur local avec compteur de requêtes : aucun service externe.
 # Les messages clavier éventuels ciblent uniquement la fenêtre du navigateur de test.
@@ -83,12 +83,15 @@ $profile = Join-Path $env:TEMP ('browser-tabs-test-' + [guid]::NewGuid())
 $null = New-Item -ItemType Directory -Path $profile
 $baseUrl = 'http://127.0.0.1:' + [BrowserTabsTest]::StartServer()
 $tabsFile = Join-Path $profile 'tabs.json'
+$clip = Join-Path $profile 'Vidéo locale.mp4'
+if ($Media) { Copy-Item (Join-Path $PSScriptRoot 'test-video.mp4') $clip }
 @{
     tabs = @(
         @{ id=1; title='Accueil'; url=''; group_id=0 },
         @{ id=2; title='Page A'; url="$baseUrl/a"; group_id=1 },
         @{ id=3; title='Page B'; url="$baseUrl/b"; group_id=1 },
         @{ id=4; title='Page lente'; url="$baseUrl/slow"; group_id=0 }
+        if ($Media) { @{ id=5; title='Test MP4'; url=([uri]$clip).AbsoluteUri; group_id=0 } }
     )
     groups = @(@{ id=1; name='Lecture'; collapsed=$true })
     ungrouped_collapsed = $false
@@ -115,6 +118,7 @@ function Set-Value([string]$Name, [string]$Value) {
     (Find-Control $Name).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
 }
 function Saved-Tabs { Get-Content $tabsFile -Raw -Encoding UTF8 | ConvertFrom-Json }
+function Saved-Preferences { Get-Content (Join-Path $profile 'preferences.json') -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Wait-Check([string]$Name, [scriptblock]$Check, [int]$Timeout=25) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Timeout)
     do {
@@ -123,7 +127,7 @@ function Wait-Check([string]$Name, [scriptblock]$Check, [int]$Timeout=25) {
         if (& $Check) { $checks.Add($Name); Write-Host "OK : $Name"; return }
         Start-Sleep -Milliseconds 120
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Échec : $Name (diagnostics : $profile)"
+    throw "Échec : $Name (titre : $($script:process.MainWindowTitle), diagnostics : $profile)"
 }
 function Wait-Page([string]$Route) {
     Wait-Check "Page $Route chargée" { $script:process.MainWindowTitle -eq "Test $Route — SimulNavigator" -and (Saved-Tabs).tabs.title -contains "Test $Route" }
@@ -167,6 +171,35 @@ try {
     Wait-Check 'Une seule WebView2 créée à la première navigation' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
     Wait-Check 'Panneau Slint ne chevauche pas la page native' { (Find-Control 'Adresse du nouvel onglet').Current.BoundingRectangle.Right -le [BrowserTabsTest]::WebviewLeft($script:window) }
     Wait-Check 'Seule la page sélectionnée est demandée' { [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 0 }
+    if ($Media) {
+        Click "Ouvrir l'onglet Test MP4"
+        Wait-Check 'Mini lecteur du MP4 local et contrôles accessibles' {
+            $script:process.MainWindowTitle -notlike '*Chargement…*' -and (Find-Control 'Position de lecture') -and (Find-Control 'Volume du média') -and (Find-Control 'Masquer le mini lecteur')
+        }
+        Click 'Vitesse de lecture : 1× (changer)'
+        Wait-Check 'Vitesse confirmée par le média HTML5' { $null -ne (Find-Control 'Vitesse de lecture : 1,25× (changer)') }
+        Click 'Couper le son'
+        Wait-Check 'Son coupé dans le document' { $null -ne (Find-Control 'Réactiver le son') }
+        if (Find-Control 'Lire la vidéo') { Click 'Lire la vidéo' }
+        Wait-Check 'Lecture du fichier local' { $null -ne (Find-Control 'Mettre la vidéo en pause') }
+        Click 'Mettre la vidéo en pause'
+        Wait-Check 'Pause confirmée par le lecteur' { $null -ne (Find-Control 'Lire la vidéo') }
+        Click 'Masquer le mini lecteur'
+        Wait-Check 'Fermeture de la barre' { $null -eq (Find-Control 'Masquer le mini lecteur') }
+        Click "Ouvrir l'onglet Test /a"; Wait-Page '/a'
+        Wait-Check 'Retour sans persistance : une seule vue et page rechargée' {
+            [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
+        }
+        Click 'Settings'
+        Click 'Autoriser le micro et la caméra'
+        Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
+            $prefs = Saved-Preferences
+            $prefs.allow_microphone -and $prefs.allow_camera -and !$prefs.allow_display_capture
+        }
+        Click 'Océan'
+        Wait-Check 'Palette Océan enregistrée' { (Saved-Preferences).theme_index -eq 2 }
+        return
+    }
     if ($Persistent) {
         Click "Ouvrir l'onglet Page B"; Wait-Page '/b'
         Click "Ouvrir l'onglet Test /a"; Wait-Page '/a'

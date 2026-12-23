@@ -1,0 +1,52 @@
+# SimulNavigator 0.2.0 — Plan d’implémentation et validation
+
+Les cases cochées indiquent les travaux réalisés. Les contrôles manuels restant à effectuer sont distingués des tests automatisés.
+
+## Interface et thèmes
+
+- [x] Reprendre l’interface Slint fournie : rendu Skia, barre de 48 px et panneau d’onglets de 248 px.
+- [x] Propager les six palettes, le mode clair/sombre et le mode léger aux fenêtres secondaires.
+- [x] Charger une palette `.json` ou `.theme` avec le sélecteur Windows, valider les couleurs et conserver le choix dans `preferences.json`. Voir [le format des thèmes](docs/themes.md) et [l’exemple](themes/exemple.json).
+- [ ] Contrôle visuel : importer puis remplacer une palette, redémarrer, vérifier les fenêtres secondaires et retirer la palette.
+
+## 1. Suggestions
+
+- [x] Ancrer la liste à l’origine cliente Win32 (`ClientToScreen`), sous le champ et la barre d’outils, avec une marge de 4 px logiques.
+- [x] Borner la largeur, recalculer la position après déplacement ou redimensionnement et masquer la liste à la perte du contexte de saisie.
+- [x] Tester les calculs de géométrie à différentes échelles dans `src/main.rs`.
+- [ ] Contrôle visuel : déplacer la fenêtre entre deux écrans à 125 % et 150 %, poursuivre la saisie et choisir une suggestion.
+
+## 2. Autorisations
+
+- [x] Refuser les nouvelles demandes de micro et caméra par défaut. Le bouton de Settings active les deux et enregistre ce choix. Les interrupteurs permettent de les gérer séparément.
+- [x] Pour un accès activé, laisser WebView2 gérer le consentement par site (`Default`). Fournir des raccourcis vers la confidentialité Windows et un réglage indépendant de partage d’écran (`ScreenCaptureStarting` sur les runtimes compatibles).
+- [x] Tester les décisions et la sérialisation des préférences.
+- [ ] Essayer `getUserMedia` avec des périphériques réels, avant et après activation, puis avec l’accès refusé par Windows. Fermer la page pour arrêter un flux existant.
+
+## 3. Onglets persistants
+
+- [x] Charger chaque page lors de sa première sélection. L’option est désactivée par défaut ; la désactiver libère les contrôleurs inactifs.
+- [x] Conserver les WebViews, navigations, chargements et états média par onglet quand l’option est activée. Séparer les états du bloqueur de publicités. Réserver la suspension facultative aux pages cachées éligibles.
+- [x] Tester les métadonnées et la navigation en arrière-plan. Vérifier sous Windows avec deux pages locales sans cache : A → B → A, une requête par page, puis fermeture de B sans recharger A.
+- [ ] Contrôle manuel : formulaire non envoyé, position de défilement, vidéo en arrière-plan et bascule du réglage en cours de session.
+
+## 4. Mini lecteur
+
+- [x] Détecter les URL locales et les éléments HTML5 du document principal. Échanger des états bornés via `SIMULMEDIA:` et des commandes prédéfinies.
+- [x] Réserver 64 px sous la page pour la lecture/pause, la position, le volume, le mode muet, la vitesse, le plein écran et le masquage.
+- [x] Tester les extensions, les messages et les commandes dans `src/media.rs`.
+- [ ] Contrôle manuel : déplacer les curseurs de position et de volume pendant la lecture, essayer le plein écran et F11, puis une vidéo HTML5 en ligne.
+
+## 5. Aperçus au survol
+
+- [x] Utiliser `CapturePreview` après le chargement et au survol. Réduire les PNG en mémoire à 300 × 150 maximum et conserver au plus une miniature par onglet.
+- [x] Afficher le titre et l’adresse dans `TabPreviewWindow` à droite du panneau, avec une indication lorsque la capture manque. Ignorer les captures périmées et vider le cache à la fermeture de l’onglet.
+- [ ] Contrôle visuel : comparer les aperçus après navigation, changement rapide d’onglet et fermeture, avec et sans persistance.
+
+## 6. Validation et distribution Windows x64
+
+- [x] `cargo fmt --check`, `git diff --check`, Clippy sur toutes les cibles Windows avec `-D warnings`.
+- [x] [Validation Windows](https://github.com/simulquest/SimulNavigator/actions/runs/51430851406) : 124 tests unitaires réussis, compilation et 13 contrôles d’interface sur les onglets persistants.
+- [x] `cargo xwin build --locked --release --target x86_64-pc-windows-msvc -j 4` avec `Cargo.lock`, Slint et Skia. Vérifier le format PE32+ GUI x86-64 et copier `SimulNavigator.exe` à la racine du projet.
+- [x] Pousser les sources et la documentation sur `origin/main` en excluant `target/`, la copie de référence `SimulNavigator-themes/` et les binaires de Git.
+- [ ] Publier `SimulNavigator.exe` sur GitHub Releases, comparer le SHA-256 du téléchargement au fichier local et exécuter le diagnostic Windows sur cette copie.
