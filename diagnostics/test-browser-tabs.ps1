@@ -176,6 +176,9 @@ try {
         Wait-Check 'Mini lecteur du MP4 local et contrôles accessibles' {
             $script:process.MainWindowTitle -notlike '*Chargement…*' -and (Find-Control 'Position de lecture') -and (Find-Control 'Volume du média') -and (Find-Control 'Masquer le mini lecteur')
         }
+        Wait-Check 'Titre de la vidéo actualisé dans les métadonnées' {
+            ((Saved-Tabs).tabs | Where-Object id -eq 5).title -ne 'Test MP4'
+        }
         Click 'Vitesse de lecture : 1× (changer)'
         Wait-Check 'Vitesse confirmée par le média HTML5' { $null -ne (Find-Control 'Vitesse de lecture : 1,25× (changer)') }
         Click 'Couper le son'
@@ -265,7 +268,10 @@ try {
         ConvertTo-Json -Depth 4 | Set-Content (Join-Path $PSScriptRoot 'browser-tabs-test-results.json') -Encoding UTF8
 } catch {
     if ($script:root) {
+        Write-Host (Get-Content $tabsFile -Raw)
+        Write-Host "Windows Media Foundation : $(Test-Path $env:WINDIR\System32\mfplat.dll)"
         $script:root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object {
+            if ($_.Current.Name) { Write-Host $_.Current.Name }
             [PSCustomObject]@{ Name=$_.Current.Name; Type=$_.Current.ControlType.ProgrammaticName; Bounds=$_.Current.BoundingRectangle.ToString() }
         } | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $profile 'failure-tree.json') -Encoding UTF8
     }
