@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn settings_roundtrip_persists_only_endpoint_and_model() {
-        let path = std::path::PathBuf::from(r"C:\Windows\Temp\opencode").join(format!(
+        let path = std::env::temp_dir().join(format!(
             "mini-nav-ai-settings-{}-{}.json",
             std::process::id(),
             std::time::SystemTime::now()

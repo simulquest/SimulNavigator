@@ -256,11 +256,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_web_schemes() {
+    fn rejects_unsupported_schemes_and_local_executables() {
         for input in [
             "javascript:alert(1)",
             "data:text/html,bonjour",
-            "file:///C:/secret.txt",
+            "file:///C:/program.exe",
             "ftp://example.com",
             "about:blank",
         ] {
@@ -297,10 +297,12 @@ mod tests {
     }
 
     #[test]
-    fn navigation_only_accepts_web_pages_and_the_local_home() {
+    fn navigation_accepts_web_pages_home_and_displayable_files() {
         assert!(is_allowed_navigation("https://example.com/path"));
         assert!(is_allowed_navigation("about:blank"));
         assert!(!is_allowed_navigation("javascript:alert(1)"));
-        assert!(!is_allowed_navigation("file:///C:/secret.txt"));
+        assert!(is_allowed_navigation("file:///C:/notes.txt"));
+        assert!(is_allowed_navigation("file:///C:/Film%20local.mp4"));
+        assert!(!is_allowed_navigation("file:///C:/program.exe"));
     }
 }

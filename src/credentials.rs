@@ -408,7 +408,7 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = PathBuf::from(r"C:\Windows\Temp\opencode").join(format!(
+        let path = std::env::temp_dir().join(format!(
             "mini-nav-credentials-{}-{nonce}",
             std::process::id()
         ));

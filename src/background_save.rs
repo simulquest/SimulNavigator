@@ -156,7 +156,7 @@ mod tests {
     use std::sync::mpsc;
 
     fn directory() -> PathBuf {
-        let path = PathBuf::from(r"C:\Windows\Temp\opencode").join(format!(
+        let path = std::env::temp_dir().join(format!(
             "mini-nav-save-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()

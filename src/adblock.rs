@@ -2581,7 +2581,8 @@ mod tests {
         let script = document_start_script("example.com", &res);
         assert!(script.contains("location.hostname!==\"example.com\""));
         assert!(script.contains(".pub-banner{display:none!important}"));
-        assert!(script.contains("__simulAdblockProcedural"));
+        assert!(res.procedural_actions.is_empty());
+        assert!(!script.contains("__simulAdblockProcedural"));
         // Sur un autre hôte, la règle spécifique ne doit pas s'appliquer.
         let other = engine.url_cosmetic_resources("https://autre.example.net/page");
         assert!(!other.hide_selectors.iter().any(|s| s == ".pub-banner"));
@@ -2643,8 +2644,10 @@ mod tests {
 
     #[test]
     fn document_start_script_includes_observer_and_procedural() {
-        let engine = engine_cosmetic("example.com##div.pub:has-text(Ad)\nexample.com##.x\n");
+        // :remove() est une action même sans la fonctionnalité css-validation.
+        let engine = engine_cosmetic("example.com##div.pub:remove()\nexample.com##.x\n");
         let res = engine.url_cosmetic_resources("https://example.com/page");
+        assert_eq!(res.procedural_actions.len(), 1);
         let script = document_start_script("example.com", &res);
         assert!(script.contains("SA1:"));
         assert!(script.contains("__saRunProcedural"));
