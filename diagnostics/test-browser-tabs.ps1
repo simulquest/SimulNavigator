@@ -21,7 +21,28 @@ public static class BrowserTabsTest {
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hwnd, EnumProc callback, IntPtr data);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref POINT pt);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint id);
+    struct POINT { public int X, Y; }
     struct RECT { public int Left, Top, Right, Bottom; }
+    public static void ScrollDown(IntPtr hwnd) {
+        RECT r; GetClientRect(hwnd, out r);
+        PostMessage(hwnd,0x200,IntPtr.Zero,(IntPtr)(((r.Bottom*2/3)<<16)|(r.Right/2)));
+        PostMessage(hwnd,0x20A,(IntPtr)(-360<<16),IntPtr.Zero);
+    }
+    public static void Hover(IntPtr hwnd, int x, int y) {
+        var p=new POINT { X=x, Y=y };
+        ScreenToClient(hwnd,ref p);
+        PostMessage(hwnd,0x200,IntPtr.Zero,(IntPtr)((p.Y<<16)|p.X));
+    }
+    public static IntPtr Popup(uint pid, string title) {
+        var hwnd=FindWindow(null,title);
+        uint owner; GetWindowThreadProcessId(hwnd,out owner);
+        return owner==pid && IsWindowVisible(hwnd) ? hwnd : IntPtr.Zero;
+    }
     public delegate bool EnumProc(IntPtr hwnd, IntPtr data);
     public static int Webviews(IntPtr hwnd) {
         int count=0;
@@ -132,6 +153,14 @@ function Wait-Check([string]$Name, [scriptblock]$Check, [int]$Timeout=25) {
 function Wait-Page([string]$Route) {
     Wait-Check "Page $Route chargée" { $script:process.MainWindowTitle -eq "Test $Route — SimulNavigator" -and (Saved-Tabs).tabs.title -contains "Test $Route" }
 }
+function Click-Setting([string]$Name) {
+    Wait-Check "Réglage visible : $Name" {
+        if (Find-Control $Name) { return $true }
+        [BrowserTabsTest]::ScrollDown($script:window)
+        return $false
+    }
+    Click $Name
+}
 function Navigate([string]$Route) {
     $address = Find-Control 'Recherche ou adresse web'
     $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("$baseUrl$Route")
@@ -194,12 +223,12 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
-        Click 'Autoriser le micro et la caméra'
+        Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
             $prefs = Saved-Preferences
             $prefs.allow_microphone -and $prefs.allow_camera -and !$prefs.allow_display_capture
         }
-        Click 'Océan'
+        Click-Setting 'Océan'
         Wait-Check 'Palette Océan enregistrée' { (Saved-Preferences).theme_index -eq 2 }
         return
     }
@@ -209,6 +238,17 @@ try {
         Wait-Check 'Deux contrôleurs, une seule requête par page' {
             [BrowserTabsTest]::Webviews($script:window) -eq 2 -and [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 1
         }
+        $row = (Find-Control "Ouvrir l'onglet Test /a").Current.BoundingRectangle
+        [BrowserTabsTest]::Hover($script:window, $row.Left + 15, $row.Top + 10)
+        Wait-Check 'Aperçu à droite de la ligne avec capture disponible' {
+            $popup = [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet")
+            if ($popup -eq [IntPtr]::Zero) { return $false }
+            $preview = [System.Windows.Automation.AutomationElement]::FromHandle($popup)
+            $empty = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Aucun aperçu pour le moment')
+            $preview.Current.BoundingRectangle.Left -gt $row.Right -and !$preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$empty)
+        }
+        $null = [BrowserTabsTest]::PostMessage($script:window,0x200,[IntPtr]::Zero,[IntPtr]::Zero)
+        Wait-Check 'Aperçu fermé en quittant la ligne' { [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet") -eq [IntPtr]::Zero }
         Click "Fermer l'onglet Test /b"
         Wait-Check 'Fermeture du contrôleur inactif sans rechargement' {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 1
