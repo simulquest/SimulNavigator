@@ -21,6 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Télécharger et comparer le SHA-256
+        id: download
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
@@ -35,4 +36,5 @@ jobs:
       - name: Onglets persistants
         run: ./diagnostics/test-browser-tabs.ps1 -ExecutablePath ./SimulNavigator.exe -Persistent
       - name: MP4 local, onglets déchargés et préférences
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
         run: ./diagnostics/test-browser-tabs.ps1 -ExecutablePath ./SimulNavigator.exe -Media

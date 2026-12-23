@@ -23,6 +23,7 @@ public static class BrowserTabsTest {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref POINT pt);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint id);
@@ -239,13 +240,28 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 2 -and [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 1
         }
         $row = (Find-Control "Ouvrir l'onglet Test /a").Current.BoundingRectangle
-        [BrowserTabsTest]::Hover($script:window, $row.Left + 15, $row.Top + 10)
+        Write-Host "Ligne survolée : $row"
+        # Sur le bureau éphémère, le curseur physique doit rester dans la fenêtre
+        # pour que TrackMouseEvent n'émette pas immédiatement WM_MOUSELEAVE.
+        if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+            $moved = [BrowserTabsTest]::SetCursorPos($row.Left + 15, $row.Top + 10)
+            Write-Host "Positionnement du curseur : $moved"
+        }
+        Wait-Check 'Fenêtre de prévisualisation visible' {
+            [BrowserTabsTest]::Hover($script:window, $row.Left + 15, $row.Top + 10)
+            [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet") -ne [IntPtr]::Zero
+        }
+        $previewHandle = [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet")
+        Write-Host "Fenêtre : $([System.Windows.Automation.AutomationElement]::FromHandle($previewHandle).Current.BoundingRectangle)"
         Wait-Check 'Aperçu à droite de la ligne avec capture disponible' {
             $popup = [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet")
             if ($popup -eq [IntPtr]::Zero) { return $false }
             $preview = [System.Windows.Automation.AutomationElement]::FromHandle($popup)
             $empty = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Aucun aperçu pour le moment')
             $preview.Current.BoundingRectangle.Left -gt $row.Right -and !$preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$empty)
+        }
+        if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+            $null = [BrowserTabsTest]::SetCursorPos($row.Left, $script:root.Current.BoundingRectangle.Top + 10)
         }
         $null = [BrowserTabsTest]::PostMessage($script:window,0x200,[IntPtr]::Zero,[IntPtr]::Zero)
         Wait-Check 'Aperçu fermé en quittant la ligne' { [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet") -eq [IntPtr]::Zero }
