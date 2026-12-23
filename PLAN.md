@@ -1,4 +1,4 @@
-# SimulNavigator 0.2.1 — Plan d’implémentation et validation
+# SimulNavigator 0.2.2 — Plan d’implémentation et validation
 
 Les cases cochées indiquent les travaux réalisés. Les contrôles manuels restant à effectuer sont distingués des tests automatisés.
 

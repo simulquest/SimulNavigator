@@ -52,6 +52,7 @@ impl Browser {
         let weak = Rc::downgrade(self);
         ui.on_activate_browser_tab(move |id| {
             if let Some(browser) = weak.upgrade() {
+                browser.hide_tab_preview();
                 let changed = browser.tabs.borrow_mut().select(id);
                 if changed {
                     browser.load_active_tab();

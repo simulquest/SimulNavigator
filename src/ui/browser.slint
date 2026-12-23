@@ -50,6 +50,8 @@ export component TabPreviewWindow inherits Window {
                 background: Design.field;
                 clip: true;
                 if root.preview-available: Image {
+                    accessible-role: image;
+                    accessible-label: "Aperçu : " + root.preview-title;
                     width: parent.width;
                     height: parent.height;
                     source: root.preview-image;
@@ -287,7 +289,7 @@ export component BrowserWindow inherits Window {
     callback new-browser-tab;
     callback add-browser-tab(string);
     callback hover-browser-tab(int, length);
-    callback leave-browser-tab;
+    callback leave-browser-tab(int, length, length, length, length);
     callback activate-browser-tab(int);
     callback close-browser-tab(int);
     callback toggle-tab-group(int);
@@ -615,7 +617,7 @@ export component BrowserWindow inherits Window {
         add-tab(address) => { root.add-browser-tab(address); }
         activate-tab(id) => { root.activate-browser-tab(id); }
         hover-tab(id, y) => { root.hover-browser-tab(id, y); }
-        leave-tab => { root.leave-browser-tab(); }
+        leave-tab(id, x, y, w, h) => { root.leave-browser-tab(id, x, y, w, h); }
         close-tab(id) => { root.close-browser-tab(id); }
         toggle-group(id) => { root.toggle-tab-group(id); }
         save-group(id, name) => { root.save-tab-group(id, name); }

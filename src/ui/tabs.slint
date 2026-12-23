@@ -18,7 +18,7 @@ export component BrowserTabPanel inherits Rectangle {
     callback add-tab(string);
     callback activate-tab(int);
     callback hover-tab(int, length);
-    callback leave-tab;
+    callback leave-tab(int, length, length, length, length);
     callback close-tab(int);
     callback toggle-group(int);
     callback save-group(int, string);
@@ -88,10 +88,10 @@ export component BrowserTabPanel inherits Rectangle {
                                 if self.has-hover {
                                     root.hover-tab(row.id, tab-row.absolute-position.y);
                                 } else {
-                                    root.leave-tab();
+                                    root.leave-tab(row.id, tab-row.absolute-position.x, tab-row.absolute-position.y, tab-row.width, tab-row.height);
                                 }
                             }
-                            clicked => { tab-keys.focus(); root.leave-tab(); root.activate-tab(row.id); }
+                            clicked => { tab-keys.focus(); root.activate-tab(row.id); }
                         }
                     }
                     if !row.category: Button { x: parent.width - 30px; width: 30px; height: parent.height; text: "×"; accessible-label: "Fermer l'onglet " + row.title; clicked => { root.close-tab(row.id); } }

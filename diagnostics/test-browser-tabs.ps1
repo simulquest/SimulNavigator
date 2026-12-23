@@ -247,19 +247,17 @@ try {
             $moved = [BrowserTabsTest]::SetCursorPos($row.Left + 15, $row.Top + 10)
             Write-Host "Positionnement du curseur : $moved"
         }
-        Wait-Check 'Fenêtre de prévisualisation visible' {
-            [BrowserTabsTest]::Hover($script:window, $row.Left + 15, $row.Top + 10)
-            [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet") -ne [IntPtr]::Zero
-        }
-        $previewHandle = [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet")
-        Write-Host "Fenêtre : $([System.Windows.Automation.AutomationElement]::FromHandle($previewHandle).Current.BoundingRectangle)"
+        [BrowserTabsTest]::Hover($script:window, $row.Left + 15, $row.Top + 10)
         Wait-Check 'Aperçu à droite de la ligne avec capture disponible' {
             $popup = [BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet")
             if ($popup -eq [IntPtr]::Zero) { return $false }
             $preview = [System.Windows.Automation.AutomationElement]::FromHandle($popup)
             $empty = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Aucun aperçu pour le moment')
-            $preview.Current.BoundingRectangle.Left -gt $row.Right -and !$preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$empty)
+            $title = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Aperçu : Test /a')
+            $preview.Current.BoundingRectangle.Left -gt $row.Right -and $preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$title) -and !$preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$empty)
         }
+        Start-Sleep -Milliseconds 600
+        if ([BrowserTabsTest]::Popup($script:process.Id, "Aperçu de l'onglet") -eq [IntPtr]::Zero) { throw 'Aperçu fermé pendant le survol' }
         if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
             $null = [BrowserTabsTest]::SetCursorPos($row.Left, $script:root.Current.BoundingRectangle.Top + 10)
         }
@@ -268,6 +266,21 @@ try {
         Click "Fermer l'onglet Test /b"
         Wait-Check 'Fermeture du contrôleur inactif sans rechargement' {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 1
+        }
+        $address = Find-Control 'Recherche ou adresse web'
+        $address.SetFocus()
+        $value = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        $value.SetValue('')
+        # T correspond au titre « Test /a ». Envoyer la touche au HWND du test.
+        $null = [BrowserTabsTest]::PostMessage($script:window,0x100,[IntPtr]0x54,[IntPtr]0x00140001)
+        $null = [BrowserTabsTest]::PostMessage($script:window,0x101,[IntPtr]0x54,[IntPtr]0xC0140001)
+        Wait-Check 'Saisie dans la barre d’adresse' { $value.Current.Value -eq 't' }
+        Wait-Check 'Suggestions sous le champ de saisie' {
+            $popup = [BrowserTabsTest]::Popup($script:process.Id, 'Suggestions')
+            if ($popup -eq [IntPtr]::Zero) { return $false }
+            $list = [System.Windows.Automation.AutomationElement]::FromHandle($popup).Current.BoundingRectangle
+            $field = $address.Current.BoundingRectangle
+            $list.Top -gt $field.Bottom -and $list.Left -le $field.Left -and $list.Right -ge $field.Right
         }
         return
     }

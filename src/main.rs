@@ -220,6 +220,7 @@ struct Browser {
     preview_styled: Cell<bool>,
     preview_tab: Cell<i32>,
     preview_y: Cell<f32>,
+    preview_guard: slint::Timer,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -236,11 +237,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut event_loop =
         winit::event_loop::EventLoop::<slint::winit_030::SlintEvent>::with_user_event();
     event_loop.with_msg_hook(move |message| keyboard.handle_message(message));
+    // Slint crée l'adaptateur avant d'appliquer le titre. Marquer les deux
+    // fenêtres auxiliaires pendant leur construction pour que leur premier
+    // affichage ne retire ni le survol ni le focus de la barre d'adresse.
+    let creating_popup = Rc::new(Cell::new(false));
+    let popup = creating_popup.clone();
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia".into())
         .with_winit_event_loop_builder(event_loop)
-        .with_winit_window_attributes_hook(|attributes| attributes.with_clip_children(true))
+        .with_winit_window_attributes_hook(move |attributes| {
+            let attributes = attributes.with_clip_children(true);
+            if popup.get() {
+                attributes.with_active(false).with_skip_taskbar(true)
+            } else {
+                attributes
+            }
+        })
         .select()?;
 
     let ui = BrowserWindow::new()?;
@@ -381,6 +394,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let assistant = AssistantWindow::new()?;
     let find = FindWindow::new()?;
+    creating_popup.set(true);
     let suggestions = SuggestionsWindow::new()?;
     suggestions
         .window()
@@ -388,6 +402,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let suggestion_model = Rc::new(slint::VecModel::default());
     suggestions.set_rows(suggestion_model.clone().into());
     let preview_window = TabPreviewWindow::new()?;
+    creating_popup.set(false);
     preview_window
         .window()
         .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
@@ -480,6 +495,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         preview_styled: Cell::new(false),
         preview_tab: Cell::new(0),
         preview_y: Cell::new(0.0),
+        preview_guard: slint::Timer::default(),
     });
     browser.refresh_history();
     browser.refresh_downloads();
@@ -598,9 +614,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
     let weak = Rc::downgrade(&browser);
-    ui.on_leave_browser_tab(move || {
-        if let Some(browser) = weak.upgrade() {
-            browser.hide_tab_preview();
+    ui.on_leave_browser_tab(move |id, x, y, width, height| {
+        if let Some(browser) = weak.upgrade()
+            && browser.preview_tab.get() == id
+        {
+            browser.check_preview_exit(x, y, width, height);
         }
     });
     let weak = Rc::downgrade(&browser);
@@ -3004,8 +3022,7 @@ impl Browser {
             self.loaded_tab_id.set(None);
         }
         if self.preview_tab.get() == tab_id {
-            self.preview_tab.set(0);
-            let _ = self.preview_window.hide();
+            self.hide_tab_preview();
         }
     }
 
@@ -3260,6 +3277,7 @@ impl Browser {
         if ui.get_sidebar_width() <= 0.0 || tab_id <= 0 {
             return;
         }
+        self.preview_guard.stop();
         self.preview_tab.set(tab_id);
         self.preview_y.set(y_logical);
         let (title, url) = {
@@ -3278,12 +3296,6 @@ impl Browser {
         self.position_tab_preview();
         if !self.preview_window.window().is_visible() && self.preview_window.show().is_ok() {
             self.adopt_preview_window();
-            if let Some(main) = self.window_handle() {
-                // SAFETY: HWND de notre fenêtre principale sur le thread UI.
-                unsafe {
-                    let _ = SetForegroundWindow(main);
-                }
-            }
             let weak = self.weak_self.clone();
             let preview = self.preview_window.as_weak();
             let _ = slint::spawn_local(async move {
@@ -3294,6 +3306,7 @@ impl Browser {
                     && let Some(browser) = weak.upgrade()
                 {
                     browser.adopt_preview_window();
+                    browser.reposition_tab_preview();
                 }
             });
         }
@@ -3360,7 +3373,42 @@ impl Browser {
         }
     }
 
+    // La création d'une fenêtre native peut déclencher un faux événement de
+    // sortie. Dans ce cas, surveiller la ligne jusqu'à la sortie réelle ou
+    // jusqu'au prochain événement de survol Slint.
+    fn check_preview_exit(&self, x: f32, y: f32, width: f32, height: f32) {
+        let weak = self.weak_self.clone();
+        self.preview_guard.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(80),
+            move || {
+                let Some(browser) = weak.upgrade() else {
+                    return;
+                };
+                let Some(ui) = browser.ui.upgrade() else {
+                    return;
+                };
+                let scale = ui.window().scale_factor();
+                let mut cursor = POINT::default();
+                let inside = browser.window_handle().is_some_and(|hwnd| {
+                    // SAFETY: les deux fonctions écrivent dans un POINT local valide.
+                    let known = unsafe {
+                        GetCursorPos(&mut cursor).is_ok()
+                            && ScreenToClient(hwnd, &mut cursor).as_bool()
+                    };
+                    known
+                        && (x..x + width).contains(&(cursor.x as f32 / scale))
+                        && (y..y + height).contains(&(cursor.y as f32 / scale))
+                });
+                if !inside {
+                    browser.hide_tab_preview();
+                }
+            },
+        );
+    }
+
     pub(crate) fn hide_tab_preview(&self) {
+        self.preview_guard.stop();
         self.preview_tab.set(0);
         self.preview_window
             .set_preview_image(slint::Image::default());
