@@ -154,13 +154,13 @@ function Wait-Check([string]$Name, [scriptblock]$Check, [int]$Timeout=25) {
 function Wait-Page([string]$Route) {
     Wait-Check "Page $Route chargée" { $script:process.MainWindowTitle -eq "Test $Route — SimulNavigator" -and (Saved-Tabs).tabs.title -contains "Test $Route" }
 }
-function Click-Setting([string]$Name) {
-    Wait-Check "Réglage visible : $Name" {
-        if (Find-Control $Name) { return $true }
+function Click-Setting([string]$SettingLabel) {
+    Wait-Check "Réglage visible : $SettingLabel" {
+        if (Find-Control $SettingLabel) { return $true }
         [BrowserTabsTest]::ScrollDown($script:window)
         return $false
     }
-    Click $Name
+    Click $SettingLabel
 }
 function Navigate([string]$Route) {
     $address = Find-Control 'Recherche ou adresse web'
