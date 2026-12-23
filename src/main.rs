@@ -2492,19 +2492,15 @@ impl Browser {
             .with_focused(false)
             .with_devtools(true)
             .with_autoplay(false)
-            // Canal entrant des pages : cosmétique du bloqueur et état borné du
-            // mini lecteur. Aucune autre commande applicative n'est acceptée.
+            // Le canal Wry reçoit le filtrage cosmétique. Les états du lecteur
+            // passent directement par WebView2, y compris pour file:///.
             .with_ipc_handler({
                 let ipc_browser = Rc::downgrade(self);
                 let source_tab = tab_id;
                 move |request| {
                     let body = request.body();
-                    if let Some(browser) = ipc_browser.upgrade()
+                    if body.starts_with("SA1") && let Some(browser) = ipc_browser.upgrade()
                         && let Some(content) = browser.content_for_tab(source_tab) {
-                        if let Some(state) = media::parse_report(body) {
-                            browser.handle_media_report(source_tab, state);
-                            return;
-                        }
                         let owner = adblock::Adblock::owner_of(&content);
                         match browser.adblock.handle_ipc_message(
                             body,
@@ -3087,6 +3083,15 @@ impl Browser {
             self.navigation.set(navigation);
         } else if let Some(runtime) = self.runtime_for(tab_id) {
             *runtime.navigation.borrow_mut() = navigation;
+        }
+    }
+
+    pub(crate) fn tab_ready(&self, tab_id: i32) -> bool {
+        if self.active_tab_id() == Some(tab_id) {
+            self.content_ready.get()
+        } else {
+            self.runtime_for(tab_id)
+                .is_some_and(|runtime| runtime.content_ready.get())
         }
     }
 

@@ -7,9 +7,11 @@ use webview2_com::{
     CapturePreviewCompletedHandler, ContentLoadingEventHandler, DocumentTitleChangedEventHandler,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+        COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
         COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
     },
-    NavigationCompletedEventHandler, NavigationStartingEventHandler, take_pwstr,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    WebMessageReceivedEventHandler, take_pwstr,
 };
 use windows::{
     Win32::{
@@ -621,6 +623,40 @@ impl Browser {
         content: &WebView,
     ) -> windows::core::Result<()> {
         let owner = crate::adblock::Adblock::owner_of(content);
+        // Wry convertit la source des messages en http::Uri. Une URL file:///
+        // sans autorité n'est pas une URI HTTP valide et son message se perd.
+        let weak = Rc::downgrade(self);
+        let media_message = WebMessageReceivedEventHandler::create(Box::new(move |core, args| {
+            let (Some(browser), Some(core), Some(args)) = (weak.upgrade(), core, args) else {
+                return Ok(());
+            };
+            if browser.adblock_owner_for_tab(tab_id) != owner
+                || browser.tab_pending(tab_id).is_some()
+            {
+                return Ok(());
+            }
+            let mut body = PWSTR::null();
+            // Les chaînes COM appartiennent à l'appelant ; take_pwstr les libère.
+            if unsafe { args.TryGetWebMessageAsString(&mut body) }.is_err() {
+                return Ok(());
+            }
+            let Some(state) = media::parse_report(&take_pwstr(body)) else {
+                return Ok(());
+            };
+            let mut source = PWSTR::null();
+            unsafe {
+                args.Source(&mut source)?;
+            }
+            let source = take_pwstr(source);
+            let mut current = PWSTR::null();
+            unsafe {
+                core.Source(&mut current)?;
+            }
+            if source == take_pwstr(current) {
+                browser.handle_media_report(tab_id, state);
+            }
+            Ok(())
+        }));
         let weak = Rc::downgrade(self);
         let started = NavigationStartingEventHandler::create(Box::new(move |_, args| {
             let (Some(browser), Some(args)) = (weak.upgrade(), args) else {
@@ -732,7 +768,9 @@ impl Browser {
             unsafe {
                 args.NavigationId(&mut navigation_id)?;
             }
-            if browser.tab_navigation(tab_id) != Some((navigation_id, tab_id)) {
+            if browser.adblock_owner_for_tab(tab_id) != owner
+                || browser.tab_navigation(tab_id) != Some((navigation_id, tab_id))
+            {
                 return Ok(());
             }
             // Le document commence à peindre : révéler la page sans attendre les
@@ -753,7 +791,8 @@ impl Browser {
                 args.NavigationId(&mut navigation_id)?;
                 args.IsSuccess(&mut success)?;
             }
-            if browser.tab_navigation(tab_id) != Some((navigation_id, tab_id))
+            if browser.adblock_owner_for_tab(tab_id) != owner
+                || browser.tab_navigation(tab_id) != Some((navigation_id, tab_id))
                 || browser.tab_pending(tab_id).is_some()
             {
                 return Ok(());
@@ -777,34 +816,44 @@ impl Browser {
             };
             let mut fallback = None;
             let mut state = browser.tab_state_snapshot(tab_id);
+            let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
+            if !success.as_bool() {
+                unsafe {
+                    args.WebErrorStatus(&mut status)?;
+                }
+            }
+            // Pour un média local, Chromium peut interrompre la requête initiale
+            // quand le lecteur natif reprend le flux. Le document est bien créé.
+            let local_media = url.starts_with("file:") && media::is_media_url(&url);
+            let loaded = success.as_bool()
+                || (local_media
+                    && status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED
+                    && browser.tab_ready(tab_id));
+            if local_media && let Some(content) = browser.content_for_tab(tab_id) {
+                let _ = content.evaluate_script(media::PLAYER_SCRIPT);
+            }
             {
                 state.loading = false;
-                if success.as_bool() {
+                if loaded {
                     state.url = url.clone();
                     state.title = tabs::page_name(&url, &title);
-                } else {
-                    let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
-                    unsafe {
-                        args.WebErrorStatus(&mut status)?;
+                } else if status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                    // Un serveur de développement local en HTTP refuse HTTPS :
+                    // réessayer une seule fois en HTTP évite une page d'erreur.
+                    if !browser.tab_local_fallback(tab_id)
+                        && let Some(target) = search::http_fallback_for_local(&url)
+                    {
+                        browser.set_tab_local_fallback(tab_id, true);
+                        state.url = target.clone();
+                        state.title = String::new();
+                        state.loading = true;
+                        fallback = Some(target);
                     }
-                    if status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
-                        // Un serveur de développement local en HTTP refuse HTTPS :
-                        // réessayer une seule fois en HTTP évite une page d'erreur.
-                        if !browser.tab_local_fallback(tab_id)
-                            && let Some(target) = search::http_fallback_for_local(&url)
-                        {
-                            browser.set_tab_local_fallback(tab_id, true);
-                            state.url = target.clone();
-                            state.title = String::new();
-                            state.loading = true;
-                            fallback = Some(target);
-                        }
-                        if fallback.is_none() {
-                            state.error = Some(format!(
-                                "Chargement impossible (code {}). Actualisez pour réessayer.",
-                                status.0
-                            ));
-                        }
+                    if fallback.is_none() {
+                        state.error = Some(format!(
+                            "Chargement impossible (code {}). Actualisez pour réessayer.",
+                            status.0
+                        ));
                     }
                 }
             }
@@ -833,7 +882,7 @@ impl Browser {
             browser.set_tab_state(tab_id, state);
             // Même en cas d'erreur, révéler la page d'erreur de WebView2.
             browser.set_tab_ready(tab_id, true);
-            if success.as_bool() {
+            if loaded {
                 browser.set_tab_local_fallback(tab_id, false);
                 browser.tabs.borrow_mut().commit_tab(tab_id, &url, &title);
                 let result = browser.history.borrow_mut().record(
@@ -861,7 +910,10 @@ impl Browser {
             let (Some(browser), Some(core)) = (weak.upgrade(), core) else {
                 return Ok(());
             };
-            if browser.tab_pending(tab_id).is_some() || browser.tab_navigation(tab_id).is_none() {
+            if browser.adblock_owner_for_tab(tab_id) != owner
+                || browser.tab_pending(tab_id).is_some()
+                || browser.tab_navigation(tab_id).is_none()
+            {
                 return Ok(());
             }
             let mut uri = PWSTR::null();
@@ -905,6 +957,7 @@ impl Browser {
         unsafe {
             let core = content.controller().CoreWebView2()?;
             let mut token = 0;
+            core.add_WebMessageReceived(&media_message, &mut token)?;
             core.add_NavigationStarting(&started, &mut token)?;
             core.add_ContentLoading(&content_loading, &mut token)?;
             core.add_NavigationCompleted(&completed, &mut token)?;

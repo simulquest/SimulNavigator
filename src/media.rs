@@ -334,7 +334,7 @@ pub const PLAYER_SCRIPT: &str = r#"
     };
     const json = JSON.stringify(data);
     if (previous === json) return;
-    try { window.ipc.postMessage('SIMULMEDIA:' + json); previous = json; } catch (e) {}
+    try { window.chrome.webview.postMessage('SIMULMEDIA:' + json); previous = json; } catch (e) {}
   };
   window.__simulMediaReport = report;
   for (const type of ['play', 'pause', 'ended', 'loadedmetadata', 'durationchange',

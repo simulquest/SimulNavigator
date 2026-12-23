@@ -2,7 +2,7 @@
 
 Un petit navigateur de bureau en **Rust**, conçu pour faire des recherches internet sous **Windows 10/11**. Le moteur WebView2 affiche les vrais sites dans la fenêtre, sans serveur ni application Node.js.
 
-**[Télécharger SimulNavigator 0.2.0 pour Windows x64](https://github.com/simulquest/SimulNavigator/releases/download/v0.2.0/SimulNavigator.exe)** · [Notes de version](https://github.com/simulquest/SimulNavigator/releases/tag/v0.2.0) · [Plan et validation](PLAN.md)
+**[Télécharger SimulNavigator pour Windows x64](https://github.com/simulquest/SimulNavigator/releases/latest/download/SimulNavigator.exe)** · [Notes de version](https://github.com/simulquest/SimulNavigator/releases/latest) · [Plan et validation](PLAN.md)
 
 Utilisez une version à jour du [runtime Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). Si Windows signale qu'une bibliothèque `MSVCP140` ou `VCRUNTIME140` manque, installez le [redistribuable Visual C++ x64 de Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 

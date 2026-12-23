@@ -24,6 +24,7 @@ jobs:
             ~/.cargo/registry
             target
           key: windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: windows-
       - name: Compiler les tests Windows
         run: cargo test --locked --no-run
       - uses: actions/cache/save@v4
@@ -40,3 +41,5 @@ jobs:
       - name: Vérifier les onglets persistants avec deux pages locales
         shell: pwsh
         run: ./diagnostics/test-browser-tabs.ps1 -Persistent
+      - name: Vérifier le lecteur MP4 et les préférences
+        run: ./diagnostics/test-browser-tabs.ps1 -Media
