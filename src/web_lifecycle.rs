@@ -1,29 +1,37 @@
 //! Plein écran événementiel, suspension facultative et initialisation à la demande.
-use crate::Browser;
+use crate::{Browser, TabRuntime};
 use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
+use std::rc::Rc;
 use webview2_com::{
-    ContainsFullScreenElementChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler,
+    ContainsFullScreenElementChangedEventHandler, ExecuteScriptCompletedHandler,
+    IsDocumentPlayingAudioChangedEventHandler,
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-        ICoreWebView2_3, ICoreWebView2_8, ICoreWebView2_19,
+        ICoreWebView2_3, ICoreWebView2_8, ICoreWebView2_19, ICoreWebView2_27,
+        ICoreWebView2PermissionRequestedEventArgs3,
     },
-    TrySuspendCompletedHandler,
+    PermissionRequestedEventHandler, ScreenCaptureStartingEventHandler, TrySuspendCompletedHandler,
 };
 use windows::core::Interface;
 use wry::{WebView, WebViewExtWindows};
 
 impl Browser {
     pub(crate) fn ensure_content(&self) -> Option<std::rc::Rc<WebView>> {
-        if let Some(content) = self.content() {
+        let tab_id = self.active_tab_id()?;
+        self.ensure_content_for_tab(tab_id)
+    }
+
+    pub(crate) fn ensure_content_for_tab(&self, tab_id: i32) -> Option<std::rc::Rc<WebView>> {
+        if let Some(content) = self.content_for_tab(tab_id) {
             return Some(content);
         }
         let browser = self.weak_self.upgrade()?;
         let ui = self.ui.upgrade()?;
         let result = ui
             .window()
-            .with_winit_window(|window| browser.initialize(window));
+            .with_winit_window(|window| browser.initialize_for_tab(window, tab_id));
         match result {
-            Some(Ok(())) => self.content(),
+            Some(Ok(content)) => Some(content),
             Some(Err(error)) => {
                 self.report_error(format!("Initialisation WebView2 impossible : {error}"));
                 None
@@ -48,7 +56,6 @@ impl Browser {
         {
             // Le document d'accueil intégré reste masqué jusqu'à la première page.
             let _ = content.set_visible(false);
-            self.web_hidden.set(true);
         }
     }
 
@@ -96,8 +103,13 @@ impl Browser {
         self.update_ui();
     }
 
-    pub(crate) fn bind_lifecycle(&self, content: &WebView) -> windows::core::Result<()> {
+    pub(crate) fn bind_lifecycle(
+        &self,
+        tab_id: i32,
+        content: &WebView,
+    ) -> windows::core::Result<()> {
         let ui = self.ui.clone();
+        let weak_browser = self.weak_self.clone();
         let handler =
             ContainsFullScreenElementChangedEventHandler::create(Box::new(move |core, _| {
                 if let Some(core) = core {
@@ -105,9 +117,14 @@ impl Browser {
                     unsafe {
                         core.ContainsFullScreenElement(&mut value)?;
                     }
-                    let _ = ui.upgrade_in_event_loop(move |ui| {
-                        ui.invoke_web_fullscreen_changed(value.as_bool())
-                    });
+                    let is_active = weak_browser
+                        .upgrade()
+                        .is_some_and(|browser| browser.active_tab_id() == Some(tab_id));
+                    if is_active {
+                        let _ = ui.upgrade_in_event_loop(move |ui| {
+                            ui.invoke_web_fullscreen_changed(tab_id, value.as_bool())
+                        });
+                    }
                 }
                 Ok(())
             }));
@@ -115,11 +132,38 @@ impl Browser {
             let core = content.controller().CoreWebView2()?;
             let mut token = 0;
             core.add_ContainsFullScreenElementChanged(&handler, &mut token)?;
+            // Une désactivation dans Settings ne doit pas devenir un refus
+            // permanent enregistré par WebView2 dans le profil du site.
+            let permission = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                if let Some(args) = args
+                    && let Ok(request) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>()
+                {
+                    request.SetSavesInProfile(false)?;
+                }
+                Ok(())
+            }));
+            core.add_PermissionRequested(&permission, &mut token)?;
+            // Sous Windows, getDisplayMedia passe par un événement distinct.
+            if let Ok(screen) = core.cast::<ICoreWebView2_27>() {
+                let permissions = self.media_permissions.clone();
+                let capture =
+                    ScreenCaptureStartingEventHandler::create(Box::new(move |_, args| {
+                        if let Some(args) = args
+                            && !permissions.display_capture()
+                        {
+                            args.SetCancel(true)?;
+                        }
+                        Ok(())
+                    }));
+                screen.add_ScreenCaptureStarting(&capture, &mut token)?;
+            }
             if let Ok(audio) = core.cast::<ICoreWebView2_8>() {
                 let ui = self.ui.clone();
                 let handler =
                     IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |_, _| {
-                        let _ = ui.upgrade_in_event_loop(|ui| ui.invoke_web_activity_changed());
+                        let _ = ui.upgrade_in_event_loop(move |ui| {
+                            ui.invoke_web_activity_changed(tab_id)
+                        });
                         Ok(())
                     }));
                 audio.add_IsDocumentPlayingAudioChanged(&handler, &mut token)?;
@@ -142,6 +186,7 @@ impl Browser {
                 })
             });
         }
+        self.sync_media_ui();
         self.sync_toolbar_monitor();
     }
 
@@ -183,30 +228,17 @@ impl Browser {
         }
     }
 
-    fn should_suspend(&self) -> bool {
+    fn should_suspend(&self, runtime: &TabRuntime) -> bool {
         self.preferences.borrow().suspend_hidden_pages
-            && self.web_hidden.get()
-            && !self.state.borrow().loading
-            && self.pending_navigation.borrow().is_none()
+            && !runtime.visible.get()
+            && !self.tab_state_snapshot(runtime.id).loading
+            && self.tab_pending(runtime.id).is_none()
             && !self.downloads.has_active()
     }
 
     pub(crate) fn resume_web(&self) {
-        self.suspend_timer.stop();
-        self.suspension_requested.set(false);
-        if let Some(content) = self.content() {
-            unsafe {
-                if let Ok(core) = content.controller().CoreWebView2() {
-                    if let Ok(memory) = core.cast::<ICoreWebView2_19>() {
-                        let _ = memory.SetMemoryUsageTargetLevel(
-                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-                        );
-                    }
-                    if let Ok(suspend) = core.cast::<ICoreWebView2_3>() {
-                        let _ = suspend.Resume();
-                    }
-                }
-            }
+        if let Some(runtime) = self.active_tab_id().and_then(|id| self.runtime_for(id)) {
+            runtime.resume();
         }
     }
 
@@ -223,28 +255,33 @@ impl Browser {
             && (!state.loading || self.content_ready.get())
             && self.pending_navigation.borrow().is_none();
         drop(state);
-        let hidden = !visible;
-        let changed = self.web_hidden.replace(hidden) != hidden;
-        if (visible || !self.should_suspend())
-            && (self.suspension_requested.get() || self.suspend_timer.running())
-        {
-            self.resume_web();
-        }
-        if let Some(content) = self.content() {
-            if changed && let Err(error) = content.set_visible(visible) {
-                self.report_error(error.to_string());
+        let active_id = self.active_tab_id();
+        let runtimes: Vec<_> = self.contents.borrow().values().cloned().collect();
+        for runtime in runtimes {
+            let show = visible && Some(runtime.id) == active_id;
+            if show {
+                runtime.resume();
             }
-            if self.should_suspend()
-                && !self.suspension_requested.get()
-                && !self.suspend_timer.running()
-            {
+            if runtime.visible.get() != show {
+                if let Err(error) = runtime.webview.set_visible(show) {
+                    eprintln!("Visibilité de l'onglet {} : {error}", runtime.id);
+                    continue;
+                }
+                runtime.visible.set(show);
+            }
+            if !self.should_suspend(&runtime) {
+                runtime.resume();
+            } else if !runtime.suspended.get() && !runtime.idle_timer.running() {
                 let weak = self.weak_self.clone();
-                self.suspend_timer.start(
+                let target = Rc::downgrade(&runtime);
+                runtime.idle_timer.start(
                     slint::TimerMode::SingleShot,
                     std::time::Duration::from_secs(10),
                     move || {
-                        if let Some(browser) = weak.upgrade() {
-                            browser.check_media_before_suspend();
+                        if let (Some(browser), Some(runtime)) = (weak.upgrade(), target.upgrade())
+                            && browser.should_suspend(&runtime)
+                        {
+                            browser.check_media_before_suspend(&runtime);
                         }
                     },
                 );
@@ -252,85 +289,77 @@ impl Browser {
         }
     }
 
-    pub(crate) fn web_activity_changed(&self) {
-        if let Some(content) = self.content() {
-            unsafe {
-                if let Ok(audio) = content
-                    .controller()
-                    .CoreWebView2()
-                    .and_then(|c| c.cast::<ICoreWebView2_8>())
-                {
-                    let mut playing = windows::core::BOOL::default();
-                    if audio.IsDocumentPlayingAudio(&mut playing).is_ok() && playing.as_bool() {
-                        self.resume_web();
-                        return;
-                    }
-                }
-            }
+    pub(crate) fn web_activity_changed(&self, id: i32) {
+        if let Some(runtime) = self.runtime_for(id) {
+            runtime.resume();
         }
         self.sync_web_visibility();
     }
 
-    pub(crate) fn suspend_completed(&self, generation: i32, success: bool) {
-        if !success
-            || generation != self.page_generation.get()
-            || !self.suspension_requested.get()
-            || !self.should_suspend()
-        {
-            self.resume_web();
-        }
-    }
-
-    fn check_media_before_suspend(&self) {
-        if !self.should_suspend() {
-            return;
-        }
-        let Some(content) = self.content() else {
-            return;
-        };
-        // L'API audio couvre aussi les iframes. Sans API compatible, ne pas risquer de couper un média.
+    fn check_media_before_suspend(&self, runtime: &Rc<TabRuntime>) {
+        let weak = self.weak_self.clone();
+        let target = Rc::downgrade(runtime);
+        let navigation = self.tab_navigation(runtime.id);
+        let handler = ExecuteScriptCompletedHandler::create(Box::new(move |status, json| {
+            if status.is_ok()
+                && json == "false"
+                && let (Some(browser), Some(runtime)) = (weak.upgrade(), target.upgrade())
+                && browser.tab_navigation(runtime.id) == navigation
+                && browser.should_suspend(&runtime)
+            {
+                runtime.suspend();
+            }
+            Ok(())
+        }));
+        let script = windows::core::w!(
+            "!!document.querySelector('iframe,frame') || [...document.querySelectorAll('audio,video')].some(e => !e.paused && !e.ended)"
+        );
         unsafe {
-            let Ok(audio) = content
-                .controller()
-                .CoreWebView2()
-                .and_then(|c| c.cast::<ICoreWebView2_8>())
-            else {
-                return;
-            };
-            let mut playing = windows::core::BOOL::default();
-            if audio.IsDocumentPlayingAudio(&mut playing).is_err() || playing.as_bool() {
-                return;
+            if let Ok(core) = runtime.webview.controller().CoreWebView2() {
+                let _ = core.ExecuteScript(script, &handler);
             }
         }
-        let generation = self.page_generation.get();
-        let ui = self.ui.clone();
-        // Cadres exclus par prudence : un média inter-origine peut être invisible au document parent.
-        let _ = content.evaluate_script_with_callback("(() => !!document.querySelector('iframe,frame') || [...document.querySelectorAll('audio,video')].some(e => !e.paused && !e.ended))()", move |json| {
-            let _ = ui.upgrade_in_event_loop(move |ui| ui.invoke_web_media_checked(generation, json.into()));
-        });
     }
+}
 
-    pub(crate) fn suspend_after_media_check(&self, generation: i32, json: &str) {
-        if generation != self.page_generation.get()
-            || !self.should_suspend()
-            || self.suspension_requested.get()
-            || !matches!(serde_json::from_str::<bool>(json), Ok(false))
-        {
+impl TabRuntime {
+    fn resume(&self) {
+        self.idle_timer.stop();
+        if !self.suspended.replace(false) {
             return;
         }
-        let Some(content) = self.content() else {
+        unsafe {
+            if let Ok(core) = self.webview.controller().CoreWebView2() {
+                if let Ok(memory) = core.cast::<ICoreWebView2_19>() {
+                    let _ = memory
+                        .SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+                }
+                if let Ok(suspend) = core.cast::<ICoreWebView2_3>() {
+                    let _ = suspend.Resume();
+                }
+            }
+        }
+    }
+
+    fn suspend(self: &Rc<Self>) {
+        if self.suspended.get() {
             return;
-        };
-        let ui = self.ui.clone();
+        }
+        let target = Rc::downgrade(self);
         let handler = TrySuspendCompletedHandler::create(Box::new(move |status, success| {
-            let success = status.is_ok() && success;
-            let _ = ui.upgrade_in_event_loop(move |ui| {
-                ui.invoke_web_suspend_completed(generation, success)
-            });
+            if let Some(runtime) = target.upgrade()
+                && (status.is_err()
+                    || !success
+                    || runtime.visible.get()
+                    || !runtime.suspended.get())
+            {
+                runtime.suspended.set(true);
+                runtime.resume();
+            }
             Ok(())
         }));
         unsafe {
-            let Ok(core) = content.controller().CoreWebView2() else {
+            let Ok(core) = self.webview.controller().CoreWebView2() else {
                 return;
             };
             let Ok(suspend) = core.cast::<ICoreWebView2_3>() else {
@@ -347,10 +376,9 @@ impl Browser {
                 let _ =
                     memory.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
             }
-            self.suspend_timer.stop();
-            self.suspension_requested.set(true);
+            self.suspended.set(true);
             if suspend.TrySuspend(&handler).is_err() {
-                self.resume_web();
+                self.resume();
             }
         }
     }

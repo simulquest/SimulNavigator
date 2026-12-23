@@ -19,21 +19,25 @@ mod email_ui;
 mod history;
 mod input;
 mod markdown;
+mod media;
 mod preferences;
 mod presentation;
 mod search;
 mod shell_integration;
 mod storage;
 mod tabs;
+mod theme;
 mod ui_models;
 mod web_lifecycle;
 use ui_models::update_rows;
 
 use std::{
     cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
     error::Error,
     path::PathBuf,
     rc::Rc,
+    sync::Arc,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -46,7 +50,7 @@ use slint::{
 };
 use windows::Win32::{
     Foundation::{HWND, POINT},
-    Graphics::Gdi::ScreenToClient,
+    Graphics::Gdi::{ClientToScreen, ScreenToClient},
     UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GWLP_HWNDPARENT, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
         SetForegroundWindow, SetWindowLongPtrW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -67,7 +71,26 @@ use zeroize::Zeroizing;
 slint::include_modules!();
 
 const HOME_HTML: &str = include_str!("ui/home.html");
-const TOOLBAR_HEIGHT: f64 = 88.0;
+const TOOLBAR_HEIGHT: f64 = 48.0;
+
+fn apply_design_options(
+    design: Design<'_>,
+    lightweight: bool,
+    theme_index: i32,
+    custom: Option<&theme::ThemeColors>,
+) {
+    design.set_lightweight(lightweight);
+    design.set_theme_index(theme_index.clamp(0, theme::BUILTIN_THEME_COUNT - 1));
+    design.set_custom_theme(custom.is_some());
+    if let Some(colors) = custom {
+        design.set_custom_accent_dark(colors.accent_dark);
+        design.set_custom_accent_light(colors.accent_light);
+        design.set_custom_surface_dark(colors.surface_dark);
+        design.set_custom_surface_light(colors.surface_light);
+        design.set_custom_halo_1(colors.halo1);
+        design.set_custom_halo_2(colors.halo2);
+    }
+}
 
 fn home_site_row(title: &str, url: &str, date: String) -> SiteRow {
     let appearance = presentation::site_appearance(url);
@@ -88,12 +111,49 @@ fn home_site_row(title: &str, url: &str, date: String) -> SiteRow {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct BrowserState {
     url: String,
     title: String,
     loading: bool,
     error: Option<String>,
+}
+
+/// WebView et état de navigation d'un onglet persistant. Les champs actifs de
+/// `Browser` restent le miroir de l'onglet affiché ; ce registre conserve les
+/// autres onglets pendant leur absence de l'écran.
+pub(crate) struct TabRuntime {
+    id: i32,
+    webview: Rc<WebView>,
+    state: RefCell<BrowserState>,
+    navigation: RefCell<Option<(u64, i32)>>,
+    retired: RefCell<std::collections::VecDeque<u64>>,
+    visible: Cell<bool>,
+    idle_timer: slint::Timer,
+    suspended: Cell<bool>,
+    pending: RefCell<Option<(i32, String)>>,
+    content_ready: Cell<bool>,
+    local_fallback: Cell<bool>,
+    markdown_rendered: Cell<bool>,
+}
+
+impl TabRuntime {
+    fn new(id: i32, webview: Rc<WebView>) -> Self {
+        Self {
+            id,
+            webview,
+            state: RefCell::new(BrowserState::default()),
+            navigation: RefCell::new(None),
+            retired: RefCell::default(),
+            visible: Cell::new(false),
+            idle_timer: slint::Timer::default(),
+            suspended: Cell::new(false),
+            pending: RefCell::new(None),
+            content_ready: Cell::new(false),
+            local_fallback: Cell::new(false),
+            markdown_rendered: Cell::new(false),
+        }
+    }
 }
 
 struct Browser {
@@ -108,14 +168,14 @@ struct Browser {
     credential_serial: Cell<i32>,
     page_generation: Cell<i32>,
     request_generation: Cell<i32>,
-    content: RefCell<Option<Rc<WebView>>>,
+    contents: RefCell<HashMap<i32, Rc<TabRuntime>>>,
+    loaded_tab_id: Cell<Option<i32>>,
     state: RefCell<BrowserState>,
     tabs: RefCell<tabs::Tabs>,
     tabs_path: Option<PathBuf>,
     tabs_model: Rc<slint::VecModel<TabTreeRow>>,
     navigation: Cell<Option<(u64, i32)>>,
     pending_navigation: RefCell<Option<(i32, String)>>,
-    retired_navigations: RefCell<std::collections::VecDeque<u64>>,
     navigation_timer: slint::Timer,
     content_ready: Cell<bool>,
     local_fallback: Cell<bool>,
@@ -148,12 +208,18 @@ struct Browser {
     fullscreen: Cell<bool>,
     fullscreen_timer: slint::Timer,
     minimized: Cell<bool>,
-    web_hidden: Cell<bool>,
-    suspend_timer: slint::Timer,
-    suspension_requested: Cell<bool>,
     preferences: RefCell<preferences::Preferences>,
     preferences_path: Option<PathBuf>,
     save_writer: RefCell<background_save::Writer>,
+    media_permissions: Arc<media::MediaPermissions>,
+    media_states: RefCell<HashMap<i32, media::MediaState>>,
+    media_dismissed_tabs: RefCell<HashSet<i32>>,
+    preview_images: RefCell<HashMap<i32, slint::Image>>,
+    preview_stamps: RefCell<HashMap<i32, std::time::Instant>>,
+    preview_window: TabPreviewWindow,
+    preview_styled: Cell<bool>,
+    preview_tab: Cell<i32>,
+    preview_y: Cell<f32>,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -172,7 +238,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     event_loop.with_msg_hook(move |message| keyboard.handle_message(message));
     slint::BackendSelector::new()
         .backend_name("winit".into())
-        .renderer_name("software".into())
+        .renderer_name("skia".into())
         .with_winit_event_loop_builder(event_loop)
         .with_winit_window_attributes_hook(|attributes| attributes.with_clip_children(true))
         .select()?;
@@ -215,7 +281,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     ui.set_hide_on_videos(preferences.hide_on_videos);
     ui.set_address_suggestions(preferences.address_suggestions);
     ui.set_suspend_hidden_pages(preferences.suspend_hidden_pages);
+    ui.set_persistent_tabs(preferences.persistent_tabs);
+    ui.set_allow_microphone(preferences.allow_microphone);
+    ui.set_allow_camera(preferences.allow_camera);
+    ui.set_allow_display_capture(preferences.allow_display_capture);
     ui.set_lightweight_ui(preferences.lightweight_ui);
+    ui.set_theme_index(preferences.theme_index);
+    ui.set_custom_theme_available(preferences.custom_theme.is_some());
+    ui.set_custom_theme_active(
+        preferences.custom_theme_active && preferences.custom_theme.is_some(),
+    );
+    if let Some(custom) = &preferences.custom_theme {
+        ui.set_custom_theme_name(custom.name.as_str().into());
+    }
     ui.set_ai_shortcut_enabled(preferences.ai_shortcut_enabled);
     ui.set_ai_shortcut_key(preferences.ai_shortcut_key.as_str().into());
     ui.set_find_shortcut_enabled(preferences.find_shortcut_enabled);
@@ -309,6 +387,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
     let suggestion_model = Rc::new(slint::VecModel::default());
     suggestions.set_rows(suggestion_model.clone().into());
+    let preview_window = TabPreviewWindow::new()?;
+    preview_window
+        .window()
+        .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
     let credentials_window = CredentialsWindow::new()?;
     credentials_window.set_available(credential_store.available());
     let site_credential_model = Rc::new(slint::VecModel::default());
@@ -329,6 +411,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         data_dir.join("adblock"),
         adblock::Config::from_preferences(&preferences),
     );
+    let media_permissions = Arc::new(media::MediaPermissions::new(
+        preferences.allow_microphone,
+        preferences.allow_camera,
+        preferences.allow_display_capture,
+    ));
     let browser = Rc::new_cyclic(|weak| Browser {
         weak_self: weak.clone(),
         ui: ui.as_weak(),
@@ -341,14 +428,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         credential_serial: Cell::new(0),
         page_generation: Cell::new(0),
         request_generation: Cell::new(0),
-        content: RefCell::new(None),
+        contents: RefCell::new(HashMap::new()),
+        loaded_tab_id: Cell::new(None),
         state: RefCell::new(BrowserState::default()),
         tabs: RefCell::new(tabs),
         tabs_path,
         tabs_model,
         navigation: Cell::new(None),
         pending_navigation: RefCell::new(None),
-        retired_navigations: RefCell::new(std::collections::VecDeque::new()),
         navigation_timer: slint::Timer::default(),
         content_ready: Cell::new(false),
         local_fallback: Cell::new(false),
@@ -381,12 +468,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         fullscreen: Cell::new(false),
         fullscreen_timer: slint::Timer::default(),
         minimized: Cell::new(false),
-        web_hidden: Cell::new(true),
-        suspend_timer: slint::Timer::default(),
-        suspension_requested: Cell::new(false),
         preferences: RefCell::new(preferences),
         preferences_path,
         save_writer: RefCell::new(save_writer),
+        media_permissions,
+        media_states: RefCell::new(HashMap::new()),
+        media_dismissed_tabs: RefCell::new(HashSet::new()),
+        preview_images: RefCell::new(HashMap::new()),
+        preview_stamps: RefCell::new(HashMap::new()),
+        preview_window,
+        preview_styled: Cell::new(false),
+        preview_tab: Cell::new(0),
+        preview_y: Cell::new(0.0),
     });
     browser.refresh_history();
     browser.refresh_downloads();
@@ -422,27 +515,92 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
     let weak = Rc::downgrade(&browser);
-    ui.on_web_fullscreen_changed(move |value| {
-        if let Some(b) = weak.upgrade() {
+    ui.on_web_fullscreen_changed(move |id, value| {
+        if let Some(b) = weak.upgrade()
+            && b.active_tab_id() == Some(id)
+        {
             b.set_web_fullscreen(value);
         }
     });
     let weak = Rc::downgrade(&browser);
-    ui.on_web_activity_changed(move || {
+    ui.on_web_activity_changed(move |id| {
         if let Some(b) = weak.upgrade() {
-            b.web_activity_changed();
+            b.web_activity_changed(id);
         }
     });
     let weak = Rc::downgrade(&browser);
-    ui.on_web_media_checked(move |generation, json| {
-        if let Some(b) = weak.upgrade() {
-            b.suspend_after_media_check(generation, &json);
+    ui.on_authorize_media_devices(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.authorize_media_devices();
         }
     });
     let weak = Rc::downgrade(&browser);
-    ui.on_web_suspend_completed(move |generation, success| {
-        if let Some(b) = weak.upgrade() {
-            b.suspend_completed(generation, success);
+    ui.on_open_privacy_settings(move |kind| {
+        if let Some(browser) = weak.upgrade() {
+            browser.open_privacy_settings(&kind);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_persistent_tabs_changed(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.apply_persistent_tabs_setting();
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_toggle(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.media_command("toggle", 0.0);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_seek(move |fraction| {
+        if let Some(browser) = weak.upgrade() {
+            browser.media_seek_fraction(fraction);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_set_volume(move |volume| {
+        if let Some(browser) = weak.upgrade() {
+            browser.media_command("volume", volume);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_toggle_mute(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.media_command("mute", 0.0);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_cycle_rate(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.media_cycle_rate();
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_fullscreen(move || {
+        if let Some(browser) = weak.upgrade() {
+            // Même si le document refuse requestFullscreen, F11 permet de
+            // quitter le mode plein écran natif du navigateur.
+            browser.set_web_fullscreen(true);
+            browser.media_command("fullscreen", 0.0);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_media_close(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.close_media_bar();
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_hover_browser_tab(move |id, y| {
+        if let Some(browser) = weak.upgrade() {
+            browser.show_tab_preview(id, y);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_leave_browser_tab(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.hide_tab_preview();
         }
     });
     let weak = Rc::downgrade(&browser);
@@ -800,6 +958,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
     let weak = Rc::downgrade(&browser);
+    ui.on_load_theme(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.load_theme_from_file();
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_remove_custom_theme(move || {
+        if let Some(browser) = weak.upgrade() {
+            browser.remove_custom_theme();
+        }
+    });
+    let weak = Rc::downgrade(&browser);
     ui.window().on_close_requested(move || {
         if let Some(browser) = weak.upgrade() {
             if !browser.email.allow_close(browser.window_handle()) {
@@ -808,6 +978,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let _ = browser.assistant.hide();
             let _ = browser.find.hide();
             browser.hide_suggestions();
+            browser.hide_tab_preview();
             browser.reset_credentials_page();
             let _ = browser.credentials_window.hide();
             browser.email.cancel_connect();
@@ -820,7 +991,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let weak = Rc::downgrade(&browser);
     ui.window().on_winit_window_event(move |window, event| {
         if let Some(browser) = weak.upgrade() {
-            let (size, scale) = match event {
+            let (size, _scale) = match event {
+                WindowEvent::Moved(_) => {
+                    browser.reposition_tab_preview();
+                    if browser.suggestions.window().is_visible()
+                        && let Some(ui) = browser.ui.upgrade()
+                    {
+                        browser.refresh_suggestions(&ui.get_address());
+                    }
+                    return EventResult::Propagate;
+                }
                 WindowEvent::Resized(size) => (
                     PhysicalSize::new(size.width, size.height),
                     window.scale_factor() as f64,
@@ -839,22 +1019,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .set(minimized || size.width == 0 || size.height == 0);
             browser.sync_toolbar_monitor();
             browser.sync_web_visibility();
-            if let Some(content) = browser.content()
-                && let Err(error) = content.set_bounds(content_bounds_with_sidebar(
-                    size,
-                    scale,
-                    browser
-                        .ui
-                        .upgrade()
-                        .is_none_or(|ui| ui.get_toolbar_visible()),
-                    browser
-                        .ui
-                        .upgrade()
-                        .map(|ui| ui.get_sidebar_width() as f64)
-                        .unwrap_or(0.0),
-                ))
+            browser.layout_content();
+            browser.reposition_tab_preview();
+            if browser.suggestions.window().is_visible()
+                && let Some(ui) = browser.ui.upgrade()
             {
-                browser.report_error(error.to_string());
+                let address = ui.get_address().to_string();
+                browser.refresh_suggestions(&address);
             }
         }
         EventResult::Propagate
@@ -924,7 +1095,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     ui.run()?;
     // Libérer les callbacks WebView avant les derniers handles de l'interface.
-    browser.content.borrow_mut().take();
+    let ids: Vec<_> = browser.contents.borrow().keys().copied().collect();
+    for id in ids {
+        browser.dispose_tab_webview(id);
+    }
     if let Err(error) = browser.save_writer.borrow_mut().finish() {
         // La boucle Slint est arrêtée : un dialogue natif évite de perdre la dernière erreur.
         unsafe {
@@ -1152,7 +1326,29 @@ impl Browser {
             prefs.hide_on_videos = ui.get_hide_on_videos();
             prefs.address_suggestions = ui.get_address_suggestions();
             prefs.suspend_hidden_pages = ui.get_suspend_hidden_pages();
+            let was_persistent = prefs.persistent_tabs;
+            prefs.persistent_tabs = ui.get_persistent_tabs();
+            prefs.allow_microphone = ui.get_allow_microphone();
+            prefs.allow_camera = ui.get_allow_camera();
+            prefs.allow_display_capture = ui.get_allow_display_capture();
             prefs.lightweight_ui = ui.get_lightweight_ui();
+            let microphone = prefs.allow_microphone;
+            let camera = prefs.allow_camera;
+            let display_capture = prefs.allow_display_capture;
+            let persistent_now = prefs.persistent_tabs;
+            drop(prefs);
+            self.media_permissions
+                .set(microphone, camera, display_capture);
+            ui.set_media_permissions_status("Autorisations mises à jour pour les prochaines demandes. Fermez les pages en cours de capture pour arrêter leurs flux.".into());
+            if was_persistent && !persistent_now {
+                self.evict_non_active_webviews();
+            }
+            let mut prefs = self.preferences.borrow_mut();
+            let custom_available = prefs.custom_theme.is_some();
+            prefs.theme_index = ui
+                .get_theme_index()
+                .clamp(0, theme::BUILTIN_THEME_COUNT - 1);
+            prefs.custom_theme_active = ui.get_custom_theme_active() && custom_available;
             prefs.ai_shortcut_enabled = ui.get_ai_shortcut_enabled();
             prefs.ai_shortcut_key = ui.get_ai_shortcut_key().trim().to_ascii_uppercase();
             prefs.find_shortcut_enabled = ui.get_find_shortcut_enabled();
@@ -1447,7 +1643,11 @@ impl Browser {
 
     fn refresh_adblock(&self) {
         if let Some(ui) = self.ui.upgrade() {
-            ui.set_adblock_blocked_count(self.adblock.blocked_count() as i32);
+            let owner = self
+                .content()
+                .map(|content| adblock::Adblock::owner_of(&content))
+                .unwrap_or(0);
+            ui.set_adblock_blocked_count(self.adblock.blocked_count_for(owner) as i32);
             ui.set_adblock_status(self.adblock.status_text().into());
             let url = self.state.borrow().url.clone();
             let allowed =
@@ -1564,11 +1764,17 @@ impl Browser {
             let visible = !hide || ui.get_active_tab() != 0 || ui.get_address_focused() || hovered;
             if visible != ui.get_toolbar_visible() {
                 ui.set_toolbar_visible(visible);
-                if let Err(error) = content.set_bounds(content_bounds_with_sidebar(
+                let bottom = if ui.get_media_visible() && !ui.get_is_home() {
+                    crate::media::MEDIA_BAR_HEIGHT
+                } else {
+                    0.0
+                };
+                if let Err(error) = content.set_bounds(content_bounds_with_sidebar_and_bottom(
                     size,
                     window.scale_factor(),
                     visible,
                     ui.get_sidebar_width() as f64,
+                    bottom,
                 )) {
                     self.report_error(error.to_string());
                 }
@@ -1604,7 +1810,9 @@ impl Browser {
         ui.set_active_tab(tab);
         if tab != 0 {
             self.hide_suggestions();
+            self.hide_tab_preview();
         }
+        self.sync_media_ui();
         self.sync_web_visibility();
         self.sync_toolbar_monitor();
         if tab == 0 {
@@ -1775,25 +1983,45 @@ impl Browser {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
-        if !ui.get_toolbar_visible() {
+        if !ui.get_toolbar_visible() || !ui.get_address_focused() || self.minimized.get() {
             self.hide_suggestions();
             return;
         }
         let window = ui.window();
-        let position = window.position();
         let scale = window.scale_factor() as f64;
-        // Alignée sur le champ d'adresse : même largeur, collée juste en dessous.
-        let left = ui.get_address_left() as f64;
-        let top = ui.get_address_top() as f64;
-        let width = ui.get_address_width() as f64;
-        let height = ui.get_address_height() as f64;
+        // `window.position()` vise le cadre extérieur Win32. Les coordonnées
+        // Slint partent de la zone cliente : on ancre donc le popup sur
+        // l'origine cliente réelle, sinon il remonte sur la barre d'adresse.
+        let (origin_x, origin_y) = self
+            .window_handle()
+            .and_then(|hwnd| {
+                let mut point = POINT::default();
+                // SAFETY: HWND de notre fenêtre sur son thread propriétaire.
+                if !unsafe { ClientToScreen(hwnd, &mut point) }.as_bool() {
+                    return None;
+                }
+                Some((point.x, point.y))
+            })
+            .unwrap_or_else(|| {
+                let position = window.position();
+                (position.x, position.y)
+            });
+        let main_size = window.size();
+        let (popup_x, popup_y, popup_width) = suggestion_popup_geometry(
+            origin_x,
+            origin_y,
+            ui.get_address_left() as f64,
+            ui.get_address_top() as f64,
+            ui.get_address_width() as f64,
+            ui.get_address_height() as f64,
+            scale,
+            ui.get_toolbar_visible(),
+            main_size.width as i32,
+        );
         let popup = self.suggestions.window();
-        popup.set_position(slint::PhysicalPosition::new(
-            position.x + (left * scale).round() as i32,
-            position.y + ((top + height + 4.0) * scale).round() as i32,
-        ));
+        popup.set_position(slint::PhysicalPosition::new(popup_x, popup_y));
         popup.set_size(slint::PhysicalSize::new(
-            (width * scale).max(220.0 * scale) as u32,
+            popup_width,
             ((8.0 + visible_rows * 28.0) * scale)
                 .round()
                 .max(36.0 * scale) as u32,
@@ -2187,13 +2415,58 @@ impl Browser {
         }
     }
 
-    fn content(&self) -> Option<Rc<WebView>> {
-        self.content.borrow().clone()
+    pub(crate) fn active_tab_id(&self) -> Option<i32> {
+        self.tabs.borrow().active_id()
     }
 
-    fn initialize(self: &Rc<Self>, window: &winit::window::Window) -> Result<(), Box<dyn Error>> {
+    pub(crate) fn runtime_for(&self, tab_id: i32) -> Option<Rc<TabRuntime>> {
+        self.contents.borrow().get(&tab_id).cloned()
+    }
+
+    pub(crate) fn content_for_tab(&self, tab_id: i32) -> Option<Rc<WebView>> {
+        self.runtime_for(tab_id)
+            .map(|runtime| runtime.webview.clone())
+    }
+
+    fn content(&self) -> Option<Rc<WebView>> {
+        let tab_id = self.active_tab_id()?;
+        self.content_for_tab(tab_id)
+    }
+
+    pub(crate) fn adblock_owner_for_tab(&self, tab_id: i32) -> usize {
+        self.content_for_tab(tab_id)
+            .map(|content| adblock::Adblock::owner_of(&content))
+            .unwrap_or(0)
+    }
+
+    fn initialize_for_tab(
+        self: &Rc<Self>,
+        window: &winit::window::Window,
+        tab_id: i32,
+    ) -> Result<Rc<WebView>, Box<dyn Error>> {
+        if let Some(content) = self.content_for_tab(tab_id) {
+            return Ok(content);
+        }
         let mut context = WebContext::new(Some(self.data_dir.clone()));
         let popup = Rc::downgrade(self);
+        let permissions = self.media_permissions.clone();
+        let (toolbar_visible, sidebar_width, media_bottom) = self
+            .ui
+            .upgrade()
+            .map(|ui| {
+                let bottom =
+                    if ui.get_media_visible() && ui.get_active_tab() == 0 && !ui.get_is_home() {
+                        media::MEDIA_BAR_HEIGHT
+                    } else {
+                        0.0
+                    };
+                (
+                    ui.get_toolbar_visible(),
+                    ui.get_sidebar_width() as f64,
+                    bottom,
+                )
+            })
+            .unwrap_or((true, 0.0, 0.0));
         let content = Rc::new(WebViewBuilder::new_with_web_context(&mut context)
             // Conserver les désactivations par défaut de wry (dont SmartScreen) et
             // seulement y ajouter l'absence de cache arrière/avant.
@@ -2206,21 +2479,38 @@ impl Browser {
             } else {
                 Theme::Light
             })
-            .with_bounds(content_bounds(window.inner_size(), window.scale_factor()))
-            .with_html(HOME_HTML)
+            .with_bounds(content_bounds_with_sidebar_and_bottom(
+                window.inner_size(),
+                window.scale_factor(),
+                toolbar_visible,
+                sidebar_width,
+                media_bottom,
+            ))
+            .with_initialization_script(media::PLAYER_SCRIPT)
             .with_visible(false)
             .with_background_color((13, 17, 26, 255))
             .with_focused(false)
             .with_devtools(true)
             .with_autoplay(false)
-            // Canal entrant des pages, strictement cantonné au cosmétique du bloqueur
-            // (voir Adblock::handle_ipc_message) : aucune commande applicative.
+            // Canal entrant des pages : cosmétique du bloqueur et état borné du
+            // mini lecteur. Aucune autre commande applicative n'est acceptée.
             .with_ipc_handler({
                 let ipc_browser = Rc::downgrade(self);
+                let source_tab = tab_id;
                 move |request| {
-                    let body = request.body().clone();
-                    if let Some(browser) = ipc_browser.upgrade() {
-                        match browser.adblock.handle_ipc_message(&body) {
+                    let body = request.body();
+                    if let Some(browser) = ipc_browser.upgrade()
+                        && let Some(content) = browser.content_for_tab(source_tab) {
+                        if let Some(state) = media::parse_report(body) {
+                            browser.handle_media_report(source_tab, state);
+                            return;
+                        }
+                        let owner = adblock::Adblock::owner_of(&content);
+                        match browser.adblock.handle_ipc_message(
+                            body,
+                            owner,
+                            Some(&content),
+                        ) {
                             adblock::IpcAction::Pick { host, selector } => {
                                 browser.add_custom_cosmetic_rule(host, selector)
                             }
@@ -2239,12 +2529,14 @@ impl Browser {
             // Le filtrage des adresses est fait une seule fois dans
             // `bind_tab_navigation` : deux handlers pouvaient annuler la même
             // navigation et laisser la page invisible.
-            .with_permission_handler(web_permission_response)
+            .with_permission_handler(move |kind| web_permission_response(&permissions, kind))
             .with_new_window_req_handler(move |url, _| {
                 if is_allowed_navigation(&url)
                     && url != "about:blank"
                     && let Some(browser) = popup.upgrade()
-                    && !browser.adblock.popup_should_suppress(&url)
+                    && !browser
+                        .adblock
+                        .popup_should_suppress(&url, browser.adblock_owner_for_tab(tab_id))
                 {
                     // Ajouter seulement les métadonnées, sans charger le site en arrière-plan.
                     let ui = browser.ui.clone();
@@ -2262,10 +2554,9 @@ impl Browser {
         self.input
             .bind(HWND(handle.hwnd.get() as *mut _), self.ui.clone());
         self.input.bind_webview(&content, self.ui.clone())?;
-        self.bind_tab_navigation(&content)?;
-        self.bind_lifecycle(&content)?;
+        self.bind_tab_navigation(tab_id, &content)?;
+        self.bind_lifecycle(tab_id, &content)?;
         self.downloads.bind(&content, self.ui.clone())?;
-        self.adblock.bind(&content, self.ui.clone())?;
         // Notre coffre ne doit pas être doublé par un enregistrement natif implicite.
         {
             use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4;
@@ -2292,8 +2583,13 @@ impl Browser {
             prefs.alt_navigation,
         );
         drop(prefs);
-        *self.content.borrow_mut() = Some(content);
-        Ok(())
+        self.adblock.bind(&content, self.ui.clone())?;
+        let runtime = Rc::new(TabRuntime::new(tab_id, content.clone()));
+        self.contents.borrow_mut().insert(tab_id, runtime);
+        if self.active_tab_id() == Some(tab_id) {
+            self.loaded_tab_id.set(Some(tab_id));
+        }
+        Ok(content)
     }
 
     fn search(&self, text: &str, engine: SearchEngine) {
@@ -2315,6 +2611,12 @@ impl Browser {
 
     fn action(&self, action: i32) {
         if action == 11 {
+            if self.fullscreen.get()
+                && let Some(content) = self.content()
+            {
+                let _ = content
+                    .evaluate_script("if(document.fullscreenElement) document.exitFullscreen()");
+            }
             self.set_web_fullscreen(!self.fullscreen.get());
             return;
         }
@@ -2340,7 +2642,9 @@ impl Browser {
         if action == 10 {
             let id = self.tabs.borrow().active_id();
             if let Some(id) = id {
+                self.invalidate_tab_preview(id);
                 let changed = self.tabs.borrow_mut().close(id);
+                self.dispose_tab_webview(id);
                 if changed {
                     self.load_active_tab();
                 }
@@ -2397,7 +2701,7 @@ impl Browser {
         if action == 0 || action == 1 {
             let target = self.tabs.borrow_mut().step(action == 0);
             if target.is_some() {
-                self.load_active_tab();
+                self.load_active_tab_forced();
             }
             return;
         }
@@ -2461,19 +2765,115 @@ impl Browser {
 
     fn apply_visual_options(&self) {
         let lightweight = self.ui.upgrade().is_some_and(|ui| ui.get_lightweight_ui());
+        let (theme, custom_active) = self.ui.upgrade().map_or((0, false), |ui| {
+            (ui.get_theme_index(), ui.get_custom_theme_active())
+        });
+        let theme = theme.clamp(0, theme::BUILTIN_THEME_COUNT - 1);
+        let custom = if custom_active {
+            self.preferences
+                .borrow()
+                .custom_theme
+                .as_ref()
+                .and_then(|custom| custom.colors().ok())
+        } else {
+            None
+        };
         if let Some(ui) = self.ui.upgrade() {
-            ui.global::<Design>().set_lightweight(lightweight);
+            apply_design_options(ui.global::<Design>(), lightweight, theme, custom.as_ref());
         }
-        self.assistant
-            .global::<Design>()
-            .set_lightweight(lightweight);
-        self.find.global::<Design>().set_lightweight(lightweight);
-        self.suggestions
-            .global::<Design>()
-            .set_lightweight(lightweight);
-        self.credentials_window
-            .global::<Design>()
-            .set_lightweight(lightweight);
+        apply_design_options(
+            self.assistant.global::<Design>(),
+            lightweight,
+            theme,
+            custom.as_ref(),
+        );
+        apply_design_options(
+            self.find.global::<Design>(),
+            lightweight,
+            theme,
+            custom.as_ref(),
+        );
+        apply_design_options(
+            self.suggestions.global::<Design>(),
+            lightweight,
+            theme,
+            custom.as_ref(),
+        );
+        apply_design_options(
+            self.credentials_window.global::<Design>(),
+            lightweight,
+            theme,
+            custom.as_ref(),
+        );
+        apply_design_options(
+            self.preview_window.global::<Design>(),
+            lightweight,
+            theme,
+            custom.as_ref(),
+        );
+        let custom_active = custom.is_some();
+        let changed = {
+            let mut prefs = self.preferences.borrow_mut();
+            let changed = prefs.theme_index != theme || prefs.custom_theme_active != custom_active;
+            prefs.theme_index = theme;
+            prefs.custom_theme_active = custom_active;
+            changed
+        };
+        if changed {
+            self.persist_preferences();
+        }
+    }
+
+    fn load_theme_from_file(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let Some(hwnd) = self.window_handle() else {
+            ui.set_theme_status("Fenêtre introuvable : chargement du thème impossible.".into());
+            return;
+        };
+        let path = match theme::choose_file(hwnd) {
+            Ok(Some(path)) => path,
+            Ok(None) => return,
+            Err(error) => {
+                ui.set_theme_status(
+                    format!("Sélection du fichier de thème impossible : {error}").into(),
+                );
+                return;
+            }
+        };
+        let loaded = match theme::load_file(&path) {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                ui.set_theme_status(format!("Chargement du thème impossible : {error}").into());
+                return;
+            }
+        };
+        if let Err(error) = loaded.colors() {
+            ui.set_theme_status(format!("Thème invalide : {error}").into());
+            return;
+        }
+        let name = loaded.name.clone();
+        self.preferences.borrow_mut().custom_theme = Some(loaded);
+        ui.set_custom_theme_available(true);
+        ui.set_custom_theme_name(name.as_str().into());
+        ui.set_custom_theme_active(true);
+        self.apply_visual_options();
+        self.persist_preferences();
+        ui.set_theme_status(format!("Thème « {name} » chargé et appliqué.").into());
+    }
+
+    fn remove_custom_theme(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        self.preferences.borrow_mut().custom_theme = None;
+        ui.set_custom_theme_available(false);
+        ui.set_custom_theme_name("".into());
+        ui.set_custom_theme_active(false);
+        self.apply_visual_options();
+        self.persist_preferences();
+        ui.set_theme_status("Thème personnalisé retiré ; thème intégré appliqué.".into());
     }
 
     fn toggle_theme(&self) {
@@ -2494,12 +2894,472 @@ impl Browser {
             self.credentials_window
                 .global::<Palette>()
                 .set_color_scheme(scheme);
-            if let Some(content) = self.content()
-                && let Err(error) = content.set_theme(if dark { Theme::Dark } else { Theme::Light })
-            {
-                self.report_error(error.to_string());
+            self.preview_window
+                .global::<Palette>()
+                .set_color_scheme(scheme);
+            let contents: Vec<Rc<WebView>> = self
+                .contents
+                .borrow()
+                .values()
+                .map(|runtime| runtime.webview.clone())
+                .collect();
+            for content in contents {
+                if let Err(error) = content.set_theme(if dark { Theme::Dark } else { Theme::Light })
+                {
+                    self.report_error(error.to_string());
+                }
             }
         }
+    }
+
+    fn authorize_media_devices(&self) {
+        {
+            let mut prefs = self.preferences.borrow_mut();
+            prefs.allow_microphone = true;
+            prefs.allow_camera = true;
+        }
+        let prefs = self.preferences.borrow();
+        self.media_permissions.set(
+            prefs.allow_microphone,
+            prefs.allow_camera,
+            prefs.allow_display_capture,
+        );
+        drop(prefs);
+        let saved = self.persist_preferences();
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_allow_microphone(true);
+            ui.set_allow_camera(true);
+            ui.set_media_permissions_status(if saved {
+                "Micro et caméra activés. Confirmez l’accès sur le site voulu et vérifiez les réglages de confidentialité Windows."
+            } else {
+                "Microphone et caméra autorisés pour cette session ; sauvegarde impossible. Windows peut encore demander son autorisation."
+            }.into());
+            ui.set_preferences_status(
+                if saved {
+                    "Autorisations actives ; sauvegarde en arrière-plan."
+                } else {
+                    "Autorisations actives pour cette session ; sauvegarde impossible."
+                }
+                .into(),
+            );
+        }
+    }
+
+    fn open_privacy_settings(&self, kind: &str) {
+        let result = shell_integration::open_privacy_settings(kind);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_media_permissions_status(match result {
+                Ok(()) => "Paramètres Windows ouverts : vérifiez que l'accès est autorisé pour les applications de bureau.".into(),
+                Err(error) => format!("Ouverture impossible : {error}").into(),
+            });
+        }
+    }
+
+    fn apply_persistent_tabs_setting(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let enabled = ui.get_persistent_tabs();
+        let was_enabled = self.preferences.borrow().persistent_tabs;
+        if was_enabled == enabled {
+            return;
+        }
+        self.preferences.borrow_mut().persistent_tabs = enabled;
+        if was_enabled && !enabled {
+            self.evict_non_active_webviews();
+        }
+        let saved = self.persist_preferences();
+        ui.set_preferences_status(if enabled {
+            if saved {
+                "Onglets persistants activés : les pages déjà ouvertes ne seront pas rechargées au changement d'onglet."
+            } else {
+                "Onglets persistants activés pour cette session ; sauvegarde impossible."
+            }
+        } else if saved {
+            "Onglets persistants désactivés : les onglets inactifs seront déchargés."
+        } else {
+            "Onglets persistants désactivés pour cette session ; sauvegarde impossible."
+        }.into());
+    }
+
+    pub(crate) fn evict_non_active_webviews(&self) {
+        let active = self.active_tab_id();
+        let ids: Vec<i32> = self
+            .contents
+            .borrow()
+            .keys()
+            .copied()
+            .filter(|id| Some(*id) != active)
+            .collect();
+        for id in ids {
+            self.dispose_tab_webview(id);
+        }
+    }
+
+    pub(crate) fn dispose_tab_webview(&self, tab_id: i32) {
+        let Some(runtime) = self.contents.borrow_mut().remove(&tab_id) else {
+            return;
+        };
+        self.adblock.forget_webview(&runtime.webview);
+        let _ = runtime.webview.set_visible(false);
+        self.media_states.borrow_mut().remove(&tab_id);
+        self.media_dismissed_tabs.borrow_mut().remove(&tab_id);
+        if self.loaded_tab_id.get() == Some(tab_id) {
+            self.loaded_tab_id.set(None);
+        }
+        if self.preview_tab.get() == tab_id {
+            self.preview_tab.set(0);
+            let _ = self.preview_window.hide();
+        }
+    }
+
+    pub(crate) fn snapshot_active_tab(&self, tab_id: i32) {
+        let Some(runtime) = self.runtime_for(tab_id) else {
+            return;
+        };
+        *runtime.state.borrow_mut() = self.state.borrow().clone();
+        *runtime.navigation.borrow_mut() = self.navigation.get();
+        *runtime.pending.borrow_mut() = self.pending_navigation.borrow().clone();
+        runtime.content_ready.set(self.content_ready.get());
+        runtime.local_fallback.set(self.local_fallback.get());
+        runtime.markdown_rendered.set(self.markdown_rendered.get());
+    }
+
+    pub(crate) fn restore_tab_snapshot(&self, tab_id: i32) {
+        let Some(runtime) = self.runtime_for(tab_id) else {
+            return;
+        };
+        *self.state.borrow_mut() = runtime.state.borrow().clone();
+        self.navigation.set(*runtime.navigation.borrow());
+        *self.pending_navigation.borrow_mut() = runtime.pending.borrow().clone();
+        self.content_ready.set(runtime.content_ready.get());
+        self.local_fallback.set(runtime.local_fallback.get());
+        self.markdown_rendered.set(runtime.markdown_rendered.get());
+        self.loaded_tab_id.set(Some(tab_id));
+    }
+
+    pub(crate) fn tab_state_snapshot(&self, tab_id: i32) -> BrowserState {
+        if self.active_tab_id() == Some(tab_id) {
+            self.state.borrow().clone()
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            runtime.state.borrow().clone()
+        } else {
+            BrowserState::default()
+        }
+    }
+
+    pub(crate) fn set_tab_state(&self, tab_id: i32, state: BrowserState) {
+        if self.active_tab_id() == Some(tab_id) {
+            *self.state.borrow_mut() = state;
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            *runtime.state.borrow_mut() = state;
+        }
+    }
+
+    pub(crate) fn tab_pending(&self, tab_id: i32) -> Option<(i32, String)> {
+        if self.active_tab_id() == Some(tab_id) {
+            self.pending_navigation.borrow().clone()
+        } else {
+            self.runtime_for(tab_id)
+                .and_then(|runtime| runtime.pending.borrow().clone())
+        }
+    }
+
+    pub(crate) fn set_tab_pending(&self, tab_id: i32, pending: Option<(i32, String)>) {
+        if self.active_tab_id() == Some(tab_id) {
+            *self.pending_navigation.borrow_mut() = pending;
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            *runtime.pending.borrow_mut() = pending;
+        }
+    }
+
+    pub(crate) fn tab_navigation(&self, tab_id: i32) -> Option<(u64, i32)> {
+        if self.active_tab_id() == Some(tab_id) {
+            self.navigation.get()
+        } else {
+            self.runtime_for(tab_id)
+                .and_then(|runtime| *runtime.navigation.borrow())
+        }
+    }
+
+    pub(crate) fn set_tab_navigation(&self, tab_id: i32, navigation: Option<(u64, i32)>) {
+        if self.active_tab_id() == Some(tab_id) {
+            self.navigation.set(navigation);
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            *runtime.navigation.borrow_mut() = navigation;
+        }
+    }
+
+    pub(crate) fn set_tab_ready(&self, tab_id: i32, ready: bool) {
+        if self.active_tab_id() == Some(tab_id) {
+            self.content_ready.set(ready);
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            runtime.content_ready.set(ready);
+        }
+    }
+
+    pub(crate) fn set_tab_local_fallback(&self, tab_id: i32, fallback: bool) {
+        if self.active_tab_id() == Some(tab_id) {
+            self.local_fallback.set(fallback);
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            runtime.local_fallback.set(fallback);
+        }
+    }
+
+    pub(crate) fn tab_local_fallback(&self, tab_id: i32) -> bool {
+        if self.active_tab_id() == Some(tab_id) {
+            self.local_fallback.get()
+        } else {
+            self.runtime_for(tab_id)
+                .is_some_and(|runtime| runtime.local_fallback.get())
+        }
+    }
+
+    pub(crate) fn set_tab_markdown_rendered(&self, tab_id: i32, rendered: bool) {
+        if self.active_tab_id() == Some(tab_id) {
+            self.markdown_rendered.set(rendered);
+        } else if let Some(runtime) = self.runtime_for(tab_id) {
+            runtime.markdown_rendered.set(rendered);
+        }
+    }
+
+    fn handle_media_report(&self, tab_id: i32, state: media::MediaState) {
+        self.media_states.borrow_mut().insert(tab_id, state);
+        if self.active_tab_id() == Some(tab_id) {
+            self.sync_media_ui();
+        }
+    }
+
+    pub(crate) fn clear_media_for_tab(&self, tab_id: i32) {
+        self.media_states.borrow_mut().remove(&tab_id);
+        self.media_dismissed_tabs.borrow_mut().remove(&tab_id);
+        if self.active_tab_id() == Some(tab_id) {
+            self.sync_media_ui();
+        }
+    }
+
+    fn sync_media_ui(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let tab_id = self.active_tab_id();
+        let state = tab_id.and_then(|id| self.media_states.borrow().get(&id).cloned());
+        let dismissed = tab_id.is_some_and(|id| self.media_dismissed_tabs.borrow().contains(&id));
+        let visible = state.as_ref().is_some_and(|state| state.present)
+            && !dismissed
+            && !self.fullscreen.get()
+            && !ui.get_is_home()
+            && ui.get_active_tab() == 0;
+        let state = state.unwrap_or_default();
+        let was_visible = ui.get_media_visible();
+        ui.set_media_visible(visible);
+        ui.set_media_playing(state.playing);
+        ui.set_media_muted(state.muted);
+        ui.set_media_volume(state.volume);
+        ui.set_media_rate(state.rate);
+        ui.set_media_progress(state.progress());
+        ui.set_media_current_label(state.current_label().into());
+        ui.set_media_duration_label(state.duration_label().into());
+        let title = tab_id
+            .map(|id| self.tab_state_snapshot(id).url)
+            .filter(|url| !url.is_empty())
+            .map(|url| media::media_title(&url));
+        ui.set_media_title(title.unwrap_or_default().into());
+        if visible != was_visible {
+            self.layout_content();
+        }
+    }
+
+    fn media_command(&self, action: &str, value: f32) {
+        let Some(content) = self.content() else {
+            return;
+        };
+        let Some(script) = media::command_script(action, value) else {
+            return;
+        };
+        if let Err(error) = content.evaluate_script(&script) {
+            self.report_error(format!("Commande multimédia impossible : {error}"));
+        }
+    }
+
+    fn media_seek_fraction(&self, fraction: f32) {
+        let Some(tab_id) = self.active_tab_id() else {
+            return;
+        };
+        let duration = self
+            .media_states
+            .borrow()
+            .get(&tab_id)
+            .map(|state| state.duration)
+            .unwrap_or(0.0);
+        let target = duration * fraction.clamp(0.0, 1.0);
+        self.media_command("seek", target);
+    }
+
+    fn media_cycle_rate(&self) {
+        let Some(tab_id) = self.active_tab_id() else {
+            return;
+        };
+        let current = self
+            .media_states
+            .borrow()
+            .get(&tab_id)
+            .map(|state| state.rate)
+            .unwrap_or(1.0);
+        let rates = [0.25_f32, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+        let next = rates
+            .iter()
+            .copied()
+            .find(|rate| *rate > current + 0.001)
+            .unwrap_or(0.25);
+        self.media_command("rate", next);
+    }
+
+    fn close_media_bar(&self) {
+        if let Some(tab_id) = self.active_tab_id() {
+            self.media_dismissed_tabs.borrow_mut().insert(tab_id);
+        }
+        self.sync_media_ui();
+    }
+
+    fn adopt_preview_window(&self) {
+        if self.preview_styled.get() {
+            return;
+        }
+        let Some(main) = self.window_handle() else {
+            return;
+        };
+        let window = self.preview_window.window();
+        let slint_handle = window.window_handle();
+        let Ok(raw) = slint_handle.window_handle() else {
+            return;
+        };
+        let RawWindowHandle::Win32(handle) = raw.as_raw() else {
+            return;
+        };
+        let popup = HWND(handle.hwnd.get() as *mut _);
+        // SAFETY: deux fenêtres du même processus, sur le thread UI qui les possède.
+        unsafe {
+            let style = GetWindowLongPtrW(popup, GWL_EXSTYLE) as u32;
+            let style = style | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0;
+            SetWindowLongPtrW(popup, GWL_EXSTYLE, style as isize);
+            SetWindowLongPtrW(popup, GWLP_HWNDPARENT, main.0 as isize);
+        }
+        self.preview_styled.set(true);
+    }
+
+    pub(crate) fn show_tab_preview(&self, tab_id: i32, y_logical: f32) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        if ui.get_sidebar_width() <= 0.0 || tab_id <= 0 {
+            return;
+        }
+        self.preview_tab.set(tab_id);
+        self.preview_y.set(y_logical);
+        let (title, url) = {
+            let tabs = self.tabs.borrow();
+            tabs.tab_by_id(tab_id)
+                .map(|tab| (tab.title.clone(), tab.url.clone()))
+                .unwrap_or_default()
+        };
+        let image = self.preview_images.borrow().get(&tab_id).cloned();
+        self.preview_window.set_preview_title(title.into());
+        self.preview_window.set_preview_url(url.into());
+        self.preview_window.set_preview_available(image.is_some());
+        if let Some(image) = image {
+            self.preview_window.set_preview_image(image);
+        }
+        self.position_tab_preview();
+        if !self.preview_window.window().is_visible() && self.preview_window.show().is_ok() {
+            self.adopt_preview_window();
+            if let Some(main) = self.window_handle() {
+                // SAFETY: HWND de notre fenêtre principale sur le thread UI.
+                unsafe {
+                    let _ = SetForegroundWindow(main);
+                }
+            }
+            let weak = self.weak_self.clone();
+            let preview = self.preview_window.as_weak();
+            let _ = slint::spawn_local(async move {
+                let Some(preview) = preview.upgrade() else {
+                    return;
+                };
+                if preview.window().winit_window().await.is_ok()
+                    && let Some(browser) = weak.upgrade()
+                {
+                    browser.adopt_preview_window();
+                }
+            });
+        }
+        if self.active_tab_id() == Some(tab_id)
+            || !self.preview_images.borrow().contains_key(&tab_id)
+        {
+            self.schedule_tab_preview_capture(tab_id);
+        }
+    }
+
+    fn position_tab_preview(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let window = ui.window();
+        let scale = window.scale_factor() as f64;
+        let (origin_x, origin_y) = self
+            .window_handle()
+            .and_then(|hwnd| {
+                let mut point = POINT::default();
+                // SAFETY: HWND de notre fenêtre sur son thread propriétaire.
+                if !unsafe { ClientToScreen(hwnd, &mut point) }.as_bool() {
+                    return None;
+                }
+                Some((point.x, point.y))
+            })
+            .unwrap_or_else(|| {
+                let position = window.position();
+                (position.x, position.y)
+            });
+        let main_size = window.size();
+        let popup_width = (320.0 * scale).round() as i32;
+        let popup_height = (238.0 * scale).round() as i32;
+        let mut x = origin_x + ((ui.get_sidebar_width() + 10.0) as f64 * scale).round() as i32;
+        let max_x = origin_x + main_size.width as i32 - popup_width;
+        if max_x >= origin_x {
+            x = x.clamp(origin_x, max_x);
+        }
+        let mut y = origin_y + (self.preview_y.get() as f64 * scale).round() as i32;
+        let max_y = origin_y + main_size.height as i32 - popup_height;
+        if max_y >= origin_y {
+            y = y.clamp(origin_y, max_y);
+        }
+        let popup = self.preview_window.window();
+        popup.set_position(slint::PhysicalPosition::new(x, y));
+        popup.set_size(slint::PhysicalSize::new(
+            popup_width.max(0) as u32,
+            popup_height.max(0) as u32,
+        ));
+    }
+
+    pub(crate) fn reposition_tab_preview(&self) {
+        if self.minimized.get()
+            || self
+                .ui
+                .upgrade()
+                .is_none_or(|ui| ui.get_sidebar_width() <= 0.0)
+        {
+            self.hide_tab_preview();
+            return;
+        }
+        if self.preview_tab.get() > 0 && self.preview_window.window().is_visible() {
+            self.position_tab_preview();
+        }
+    }
+
+    pub(crate) fn hide_tab_preview(&self) {
+        self.preview_tab.set(0);
+        self.preview_window
+            .set_preview_image(slint::Image::default());
+        let _ = self.preview_window.hide();
     }
 
     fn update_ui(&self) {
@@ -2557,6 +3417,8 @@ impl Browser {
             ui.set_address(state.url.as_str().into());
         }
         drop(state);
+        self.sync_media_ui();
+        self.refresh_adblock();
         self.sync_assistant();
         self.sync_web_visibility();
         self.sync_toolbar_monitor();
@@ -2581,47 +3443,98 @@ fn engine_at_index(index: i32) -> SearchEngine {
     }
 }
 
+/// Géométrie physique du popup de suggestions, ancrée à l'origine cliente.
+/// La barre d'outils visible impose un plancher pour éviter tout chevauchement.
+#[allow(clippy::too_many_arguments)]
+fn suggestion_popup_geometry(
+    origin_x: i32,
+    origin_y: i32,
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+    scale: f64,
+    toolbar_visible: bool,
+    window_width: i32,
+) -> (i32, i32, u32) {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let toolbar_floor = if toolbar_visible {
+        TOOLBAR_HEIGHT + 4.0
+    } else {
+        0.0
+    };
+    let logical_top = (top + height + 4.0).max(toolbar_floor);
+    let y = origin_y + (logical_top * scale).round() as i32;
+    let desired_width = ((width.max(220.0)) * scale).round().max(0.0) as i32;
+    let max_width = window_width.max(0);
+    let popup_width = desired_width.min(max_width).max(0) as u32;
+    let max_x = origin_x + max_width.saturating_sub(popup_width as i32);
+    let x =
+        (origin_x + (left.max(0.0) * scale).round() as i32).clamp(origin_x, max_x.max(origin_x));
+    (x, y, popup_width)
+}
+
+#[cfg(test)]
 fn content_bounds(size: PhysicalSize<u32>, scale: f64) -> Rect {
     content_bounds_with_toolbar(size, scale, true)
 }
 
+#[cfg(test)]
 fn content_bounds_with_toolbar(size: PhysicalSize<u32>, scale: f64, visible: bool) -> Rect {
     content_bounds_with_sidebar(size, scale, visible, 0.0)
 }
 
+#[cfg(test)]
 fn content_bounds_with_sidebar(
     size: PhysicalSize<u32>,
     scale: f64,
     visible: bool,
     sidebar: f64,
 ) -> Rect {
+    content_bounds_with_sidebar_and_bottom(size, scale, visible, sidebar, 0.0)
+}
+
+fn content_bounds_with_sidebar_and_bottom(
+    size: PhysicalSize<u32>,
+    scale: f64,
+    visible: bool,
+    sidebar: f64,
+    bottom: f64,
+) -> Rect {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
     let top = if visible {
         (TOOLBAR_HEIGHT * scale).round().max(0.0) as u32
     } else {
         0
     };
     let left = (sidebar.max(0.0) * scale).round().min(size.width as f64) as u32;
+    let reserved_bottom = (bottom.max(0.0) * scale).round() as u32;
+    let available_height = size.height.saturating_sub(top);
     Rect {
         position: PhysicalPosition::new(left as i32, top as i32).into(),
         size: PhysicalSize::new(
             size.width.saturating_sub(left),
-            size.height.saturating_sub(top),
+            available_height.saturating_sub(reserved_bottom),
         )
         .into(),
     }
 }
 
-/// Caméra/micro/capture d'écran : `Default` laisse WebView2 afficher son prompt
-/// natif, mémorisé par site dans le profil persistant — jamais d'accès silencieux.
-/// Toute autre demande sensible (géolocalisation, notifications, presse-papiers…)
-/// reste refusée.
-fn web_permission_response(kind: PermissionKind) -> PermissionResponse {
-    match kind {
-        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::DisplayCapture => {
-            PermissionResponse::Default
-        }
-        _ => PermissionResponse::Deny,
-    }
+/// Caméra/micro/capture d'écran : accès uniquement si l'utilisateur les a
+/// activés dans Settings. Toute autre demande sensible reste refusée.
+fn web_permission_response(
+    permissions: &media::MediaPermissions,
+    kind: PermissionKind,
+) -> PermissionResponse {
+    permissions.response(kind)
 }
 
 fn is_embedded_page(address: &str, html: &str) -> bool {
@@ -2653,12 +3566,27 @@ mod tests {
 
     #[test]
     fn media_permissions_prompt_while_other_permissions_stay_denied() {
+        let denied = media::MediaPermissions::new(false, false, false);
         for kind in [
             PermissionKind::Camera,
             PermissionKind::Microphone,
             PermissionKind::DisplayCapture,
         ] {
-            assert_eq!(web_permission_response(kind), PermissionResponse::Default);
+            assert_eq!(
+                web_permission_response(&denied, kind),
+                PermissionResponse::Deny
+            );
+        }
+        let allowed = media::MediaPermissions::new(true, true, true);
+        for kind in [
+            PermissionKind::Camera,
+            PermissionKind::Microphone,
+            PermissionKind::DisplayCapture,
+        ] {
+            assert_eq!(
+                web_permission_response(&allowed, kind),
+                PermissionResponse::Default
+            );
         }
         for kind in [
             PermissionKind::Geolocation,
@@ -2666,7 +3594,10 @@ mod tests {
             PermissionKind::ClipboardRead,
             PermissionKind::Other,
         ] {
-            assert_eq!(web_permission_response(kind), PermissionResponse::Deny);
+            assert_eq!(
+                web_permission_response(&allowed, kind),
+                PermissionResponse::Deny
+            );
         }
     }
 
@@ -2705,5 +3636,51 @@ mod tests {
         }
         let rect = content_bounds_with_sidebar(PhysicalSize::new(100, 20), 2.0, true, 248.0);
         assert_eq!(rect.size.to_physical::<u32>(2.0), PhysicalSize::new(0, 0));
+    }
+
+    #[test]
+    fn suggestion_popup_stays_below_the_address_field_at_every_scale() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let (x, y, width) =
+                suggestion_popup_geometry(100, 50, 300.0, 6.0, 520.0, 36.0, scale, true, 1800);
+            assert_eq!(x, 100 + (300.0 * scale).round() as i32);
+            assert_eq!(
+                y,
+                50 + ((6.0_f64 + 36.0 + 4.0).max(TOOLBAR_HEIGHT + 4.0) * scale).round() as i32
+            );
+            assert_eq!(width, (520.0 * scale).round() as u32);
+            assert!(y >= 50 + ((TOOLBAR_HEIGHT + 4.0) * scale).round() as i32);
+        }
+        let (x, _, width) =
+            suggestion_popup_geometry(10, 20, 900.0, 6.0, 520.0, 36.0, 1.0, true, 1000);
+        assert_eq!(x + width as i32, 1010);
+        let (_, y, _) = suggestion_popup_geometry(0, 0, 0.0, 6.0, 300.0, 36.0, 1.5, false, 900);
+        assert_eq!(y, ((6.0_f64 + 36.0 + 4.0) * 1.5).round() as i32);
+    }
+
+    #[test]
+    fn webview_bounds_reserve_the_media_bar_without_underflow() {
+        let rect = content_bounds_with_sidebar_and_bottom(
+            PhysicalSize::new(1100, 760),
+            1.5,
+            true,
+            248.0,
+            media::MEDIA_BAR_HEIGHT,
+        );
+        let position = rect.position.to_physical::<i32>(1.5);
+        let size = rect.size.to_physical::<u32>(1.5);
+        assert_eq!(position.y, (TOOLBAR_HEIGHT * 1.5).round() as i32);
+        assert_eq!(
+            size.height + position.y as u32 + (media::MEDIA_BAR_HEIGHT * 1.5).round() as u32,
+            760
+        );
+        let tiny = content_bounds_with_sidebar_and_bottom(
+            PhysicalSize::new(100, 80),
+            2.0,
+            true,
+            248.0,
+            media::MEDIA_BAR_HEIGHT,
+        );
+        assert_eq!(tiny.size.to_physical::<u32>(2.0), PhysicalSize::new(0, 0));
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "simulnavigator"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "SimulNavigator, navigateur Rust pour Windows"
 rust-version = "1.93"
@@ -17,7 +17,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-slint = { version = "=1.15.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "raw-window-handle-06", "unstable-winit-030", "accessibility", "compat-1-2"] }
+slint = { version = "=1.15.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "raw-window-handle-06", "unstable-winit-030", "accessibility", "compat-1-2"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 url = "2"
 wry = { version = "0.57", features = ["devtools"] }
 webview2-com = "0.39"

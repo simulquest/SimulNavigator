@@ -482,6 +482,7 @@ fn hash_script(script: &str) -> u64 {
 }
 
 struct DocEntry {
+    owner: usize,
     host: String,
     hash: u64,
     generation: u64,
@@ -600,6 +601,7 @@ fn remove_doc_script(core: &ICoreWebView2, id: &Option<String>) {
 fn complete_doc_script_registration(
     weak: &std::rc::Weak<Adblock>,
     core: &ICoreWebView2,
+    owner: usize,
     generation: u64,
     success: bool,
     id: String,
@@ -610,7 +612,7 @@ fn complete_doc_script_registration(
                 let mut entries = me.doc_scripts.borrow_mut();
                 match entries
                     .iter_mut()
-                    .find(|entry| entry.generation == generation)
+                    .find(|entry| entry.owner == owner && entry.generation == generation)
                 {
                     Some(entry) => entry.id = Some(id),
                     None => remove_doc_script(core, &Some(id)),
@@ -621,7 +623,7 @@ fn complete_doc_script_registration(
     } else if let Some(me) = weak.upgrade() {
         me.doc_scripts
             .borrow_mut()
-            .retain(|entry| entry.generation != generation);
+            .retain(|entry| !(entry.owner == owner && entry.generation == generation));
     }
 }
 
@@ -1375,8 +1377,8 @@ pub struct Adblock {
     config: RefCell<Config>,
     engine: RefCell<Option<Box<Engine>>>,
     status: RefCell<Option<StatusData>>,
-    top_url: RefCell<String>,
-    blocked: Cell<u32>,
+    top_urls: RefCell<std::collections::HashMap<usize, String>>,
+    blocked_by_owner: RefCell<std::collections::HashMap<usize, u32>>,
     seen: Cell<u64>,
     loading: Cell<bool>,
     running: Cell<bool>,
@@ -1387,15 +1389,15 @@ pub struct Adblock {
     ui: RefCell<Option<slint::Weak<BrowserWindow>>>,
     doc_scripts: RefCell<Vec<DocEntry>>,
     doc_generation: Cell<u64>,
-    seen_classes: RefCell<std::collections::HashSet<String>>,
-    seen_ids: RefCell<std::collections::HashSet<String>>,
-    generic_exceptions: RefCell<std::collections::HashSet<String>>,
-    generic_active: Cell<bool>,
+    seen_classes: RefCell<std::collections::HashMap<usize, std::collections::HashSet<String>>>,
+    seen_ids: RefCell<std::collections::HashMap<usize, std::collections::HashSet<String>>>,
+    generic_exceptions:
+        RefCell<std::collections::HashMap<usize, std::collections::HashSet<String>>>,
+    generic_active: RefCell<std::collections::HashMap<usize, bool>>,
     fallback_engine: Cell<bool>,
-    webview_cell: RefCell<Option<Rc<WebView>>>,
-    picker_pending: Cell<bool>,
-    script_nav_count: Cell<u32>,
-    script_nav_window: Cell<Option<Instant>>,
+    webviews: RefCell<std::collections::HashMap<usize, Rc<WebView>>>,
+    picker_owner: Cell<Option<usize>>,
+    script_nav: RefCell<std::collections::HashMap<usize, (Instant, u32)>>,
 }
 
 impl Adblock {
@@ -1407,8 +1409,8 @@ impl Adblock {
             config: RefCell::new(config),
             engine: RefCell::new(None),
             status: RefCell::new(None),
-            top_url: RefCell::new(String::new()),
-            blocked: Cell::new(0),
+            top_urls: RefCell::new(std::collections::HashMap::new()),
+            blocked_by_owner: RefCell::new(std::collections::HashMap::new()),
             seen: Cell::new(0),
             loading: Cell::new(false),
             running: Cell::new(false),
@@ -1419,20 +1421,66 @@ impl Adblock {
             ui: RefCell::new(None),
             doc_scripts: RefCell::new(Vec::new()),
             doc_generation: Cell::new(0),
-            seen_classes: RefCell::new(std::collections::HashSet::new()),
-            seen_ids: RefCell::new(std::collections::HashSet::new()),
-            generic_exceptions: RefCell::new(std::collections::HashSet::new()),
-            generic_active: Cell::new(false),
+            seen_classes: RefCell::new(std::collections::HashMap::new()),
+            seen_ids: RefCell::new(std::collections::HashMap::new()),
+            generic_exceptions: RefCell::new(std::collections::HashMap::new()),
+            generic_active: RefCell::new(std::collections::HashMap::new()),
             fallback_engine: Cell::new(false),
-            webview_cell: RefCell::new(None),
-            picker_pending: Cell::new(false),
-            script_nav_count: Cell::new(0),
-            script_nav_window: Cell::new(None),
+            webviews: RefCell::new(std::collections::HashMap::new()),
+            picker_owner: Cell::new(None),
+            script_nav: RefCell::default(),
         })
     }
 
     pub fn start(self: &Rc<Self>) {
         self.start_worker(false);
+    }
+
+    pub fn owner_of(content: &WebView) -> usize {
+        // L'identité stable est le pointeur du contrôleur COM de cette WebView.
+        content.controller().as_raw() as usize
+    }
+
+    fn top_url_for(&self, owner: usize) -> String {
+        self.top_urls
+            .borrow()
+            .get(&owner)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn forget_webview(&self, content: &WebView) {
+        let owner = Self::owner_of(content);
+        let retired: Vec<Option<String>> = {
+            let mut entries = self.doc_scripts.borrow_mut();
+            let mut removed = Vec::new();
+            let mut remaining = Vec::new();
+            for entry in entries.drain(..) {
+                if entry.owner == owner {
+                    removed.push(entry.id);
+                } else {
+                    remaining.push(entry);
+                }
+            }
+            *entries = remaining;
+            removed
+        };
+        if let Ok(core) = unsafe { content.controller().CoreWebView2() } {
+            for id in &retired {
+                remove_doc_script(&core, id);
+            }
+        }
+        self.top_urls.borrow_mut().remove(&owner);
+        self.blocked_by_owner.borrow_mut().remove(&owner);
+        self.seen_classes.borrow_mut().remove(&owner);
+        self.seen_ids.borrow_mut().remove(&owner);
+        self.generic_exceptions.borrow_mut().remove(&owner);
+        self.generic_active.borrow_mut().remove(&owner);
+        self.script_nav.borrow_mut().remove(&owner);
+        if self.picker_owner.get() == Some(owner) {
+            self.picker_owner.set(None);
+        }
+        self.webviews.borrow_mut().remove(&owner);
     }
 
     pub fn refresh(self: &Rc<Self>) {
@@ -1552,21 +1600,23 @@ impl Adblock {
                         // être re-demandés au vrai moteur (côté page comme côté hôte).
                         self.seen_classes.borrow_mut().clear();
                         self.seen_ids.borrow_mut().clear();
-                        if let Some(webview) = self.webview_cell.borrow().clone() {
+                        let webviews: Vec<(usize, Rc<WebView>)> = self
+                            .webviews
+                            .borrow()
+                            .iter()
+                            .map(|(owner, webview)| (*owner, webview.clone()))
+                            .collect();
+                        for (owner, webview) in webviews {
                             if was_fallback {
-                                // La page courante avait été chargée sans cosmétique
-                                // (moteur de secours réseau seul) : on l'équipe pour
-                                // les navigations futures et on applique le script au
-                                // document déjà ouvert pour rattraper les requêtes à venir.
-                                let top_url = self.top_url.borrow().clone();
+                                let top_url = self.top_url_for(owner);
                                 if let Some((host, Some(script))) =
-                                    self.cosmetic_script_for_url(&top_url)
+                                    self.cosmetic_script_for_url(&top_url, owner)
                                 {
-                                    // SAFETY: contrôleur appartenant au thread UI.
                                     if let Ok(core) = unsafe { webview.controller().CoreWebView2() }
                                     {
                                         self.register_doc_script(
                                             &core,
+                                            owner,
                                             &host,
                                             Some(script.clone()),
                                             true,
@@ -1574,9 +1624,6 @@ impl Adblock {
                                     }
                                     let _ = webview.evaluate_script_with_callback(&script, |_| {});
                                     if is_youtube_host(&host) {
-                                        // YouTube a pu déjà charger sa réponse player avant
-                                        // l'arrivée des listes : un rechargement unique permet
-                                        // aux scriptlets d'agir dès le document-start.
                                         let reload = format!(
                                             "if(location.hostname==={})setTimeout(function(){{location.reload();}},50);",
                                             serde_json::to_string(&host)
@@ -1661,24 +1708,28 @@ impl Adblock {
 
     /// Nouvelle navigation acceptée : l'URL top-level sert de source aux décisions
     /// (WebView2 ne fournit pas l'URL initiatrice) et le compteur repart à zéro.
-    pub fn note_navigation(&self, url: &str) {
-        if self.top_url.borrow().as_str() != url {
+    pub fn note_navigation(&self, url: &str, owner: usize) {
+        if self.top_url_for(owner) != url {
             self.log_line(format!(
                 "navigation : {}",
                 url.chars().take(140).collect::<String>()
             ));
         }
-        *self.top_url.borrow_mut() = url.to_owned();
-        self.blocked.set(0);
-        self.seen_classes.borrow_mut().clear();
-        self.seen_ids.borrow_mut().clear();
-        self.generic_exceptions.borrow_mut().clear();
-        self.generic_active.set(false);
+        self.top_urls.borrow_mut().insert(owner, url.to_owned());
+        self.blocked_by_owner.borrow_mut().insert(owner, 0);
+        self.seen_classes.borrow_mut().remove(&owner);
+        self.seen_ids.borrow_mut().remove(&owner);
+        self.generic_exceptions.borrow_mut().remove(&owner);
+        self.generic_active.borrow_mut().insert(owner, false);
         self.schedule_notify(true);
     }
 
-    pub fn blocked_count(&self) -> u32 {
-        self.blocked.get()
+    pub fn blocked_count_for(&self, owner: usize) -> u32 {
+        self.blocked_by_owner
+            .borrow()
+            .get(&owner)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub fn status_text(&self) -> String {
@@ -1744,13 +1795,14 @@ impl Adblock {
         }
     }
 
-    fn verdict_for(&self, uri: &str, ctx: i32, method: &str) -> Option<Verdict> {
+    fn verdict_for(&self, uri: &str, ctx: i32, method: &str, owner: usize) -> Option<Verdict> {
         let seen = self.seen.get() + 1;
         self.seen.set(seen);
+        let top_url = self.top_url_for(owner);
         if seen.is_multiple_of(200) {
             self.log_line(format!(
                 "requêtes vues : {seen}, bloquées sur la page : {}",
-                self.blocked.get()
+                self.blocked_count_for(owner)
             ));
         }
         let (enabled, aggressive, listed) = {
@@ -1758,7 +1810,7 @@ impl Adblock {
             (
                 config.enabled,
                 config.aggressive,
-                allowlisted(&self.top_url.borrow(), &config.allowlist),
+                allowlisted(&top_url, &config.allowlist),
             )
         };
         if !enabled || listed {
@@ -1766,10 +1818,14 @@ impl Adblock {
         }
         let engine = self.engine.borrow();
         let engine = engine.as_ref()?;
-        let verdict = decide(engine, aggressive, &self.top_url.borrow(), uri, ctx, method);
+        let verdict = decide(engine, aggressive, &top_url, uri, ctx, method);
         if verdict.is_some() {
-            let count = self.blocked.get().saturating_add(1);
-            self.blocked.set(count);
+            let count = {
+                let mut blocked = self.blocked_by_owner.borrow_mut();
+                let value = blocked.entry(owner).or_insert(0);
+                *value = value.saturating_add(1);
+                *value
+            };
             if count <= 100 {
                 self.log_line(format!(
                     "bloqué #{count} (ctx {ctx}) : {}",
@@ -1784,7 +1840,7 @@ impl Adblock {
     /// Arme le sélecteur d'élément : injection immédiate sur la page courante et
     /// réarmement document-start si la navigation recharge le document.
     pub fn start_picker(&self, content: &WebView) {
-        self.picker_pending.set(true);
+        self.picker_owner.set(Some(Self::owner_of(content)));
         let _ = content.evaluate_script_with_callback(PICKER_JS, |_| {});
         self.log_line("sélecteur d'élément activé".into());
     }
@@ -1794,9 +1850,18 @@ impl Adblock {
     /// `SA1X:` (annulation) ; tout le reste est ignoré. Aucune commande applicative
     /// n'est accessible depuis une page (voir le commentaire dans `BrowserWindow` :
     /// l'hôte ne fait que calculer des sélecteurs CSS à masquer dans la page même).
-    pub fn handle_ipc_message(&self, body: &str) -> IpcAction {
+    pub fn handle_ipc_message(
+        &self,
+        body: &str,
+        owner: usize,
+        content: Option<&WebView>,
+    ) -> IpcAction {
+        if (body == "SA1X:" || body.starts_with("SA1P:")) && self.picker_owner.get() != Some(owner)
+        {
+            return IpcAction::None;
+        }
         if body == "SA1X:" {
-            self.picker_pending.set(false);
+            self.picker_owner.set(None);
             return IpcAction::PickerCancel;
         }
         if let Some(rest) = body.strip_prefix("SA1P:") {
@@ -1805,7 +1870,7 @@ impl Adblock {
                 selector: String,
                 host: String,
             }
-            self.picker_pending.set(false);
+            self.picker_owner.set(None);
             let Ok(pick) = serde_json::from_str::<PickMsg>(rest) else {
                 return IpcAction::None;
             };
@@ -1820,21 +1885,29 @@ impl Adblock {
         let Some(rest) = body.strip_prefix("SA1:") else {
             return IpcAction::None;
         };
-        if !self.generic_active.get() {
+        let generic_active = self
+            .generic_active
+            .borrow()
+            .get(&owner)
+            .copied()
+            .unwrap_or(false);
+        if !generic_active {
             return IpcAction::None;
         }
         let Some((classes, ids)) = parse_generic_batch(rest) else {
             return IpcAction::None;
         };
         let fresh_classes: Vec<String> = {
-            let mut seen = self.seen_classes.borrow_mut();
+            let mut owners = self.seen_classes.borrow_mut();
+            let seen = owners.entry(owner).or_default();
             classes
                 .into_iter()
                 .filter(|token| seen.insert(token.clone()))
                 .collect()
         };
         let fresh_ids: Vec<String> = {
-            let mut seen = self.seen_ids.borrow_mut();
+            let mut owners = self.seen_ids.borrow_mut();
+            let seen = owners.entry(owner).or_default();
             ids.into_iter()
                 .filter(|token| seen.insert(token.clone()))
                 .collect()
@@ -1847,7 +1920,12 @@ impl Adblock {
             let Some(engine) = engine.as_ref() else {
                 return IpcAction::None;
             };
-            let exceptions = self.generic_exceptions.borrow().clone();
+            let exceptions = self
+                .generic_exceptions
+                .borrow()
+                .get(&owner)
+                .cloned()
+                .unwrap_or_default();
             engine.hidden_class_id_selectors(&fresh_classes, &fresh_ids, &exceptions)
         };
         if selectors.is_empty() {
@@ -1868,7 +1946,7 @@ if(!s){{s=document.createElement('style');s.id='simul-adblock-generic';\
 s.textContent+={};}})();",
             serde_json::to_string(&css).unwrap_or_else(|_| "\"\"".into())
         );
-        if let Some(webview) = self.webview_cell.borrow().clone() {
+        if let Some(webview) = content {
             let _ = webview.evaluate_script_with_callback(&script, |_| {});
         }
         IpcAction::None
@@ -1880,55 +1958,57 @@ s.textContent+={};}})();",
     /// Une navigation par script/lien suit la chaîne : bloquée si les listes
     /// désignent le document cible, ou si la chaîne dépasse 6 sauts en 5 s
     /// (schéma typique des sites de streaming : page pub → intermédiaire → pub…).
-    pub fn navigation_should_block(&self, url: &str, user_initiated: bool) -> bool {
+    pub fn navigation_should_block(&self, url: &str, user_initiated: bool, owner: usize) -> bool {
         if user_initiated {
-            self.script_nav_count.set(0);
-            self.script_nav_window.set(None);
+            self.script_nav.borrow_mut().remove(&owner);
             return false;
         }
         if !url.starts_with("http") {
             return false;
         }
+        let top_url = self.top_url_for(owner);
         let (enabled, aggressive, listed) = {
             let config = self.config.borrow();
-            let listed = allowlisted(url, &config.allowlist)
-                || allowlisted(&self.top_url.borrow(), &config.allowlist);
+            let listed =
+                allowlisted(url, &config.allowlist) || allowlisted(&top_url, &config.allowlist);
             (config.enabled, config.aggressive, listed)
         };
         if !enabled || listed {
             return false;
         }
         let now = Instant::now();
-        let (window_start, count) = match self.script_nav_window.get() {
-            Some(start) if now.duration_since(start) <= Duration::from_secs(5) => {
-                (start, self.script_nav_count.get() + 1)
+        let (window_start, count) = match self.script_nav.borrow().get(&owner).copied() {
+            Some((start, count)) if now.duration_since(start) <= Duration::from_secs(5) => {
+                (start, count.saturating_add(1))
             }
             _ => (now, 1),
         };
-        self.script_nav_window.set(Some(window_start));
-        self.script_nav_count.set(count);
+        self.script_nav
+            .borrow_mut()
+            .insert(owner, (window_start, count));
         let rule_blocked = {
             let engine = self.engine.borrow();
             match engine.as_ref() {
-                Some(engine) => {
-                    document_rule_blocked(engine, aggressive, &self.top_url.borrow(), url)
-                }
+                Some(engine) => document_rule_blocked(engine, aggressive, &top_url, url),
                 None => false,
             }
         };
         if rule_blocked {
-            self.note_guard_block(url, "règle de liste");
+            self.note_guard_block(url, "règle de liste", owner);
             return true;
         }
         if velocity_blocked(count, now.duration_since(window_start)) {
-            self.note_guard_block(url, "chaîne de redirections trop rapide");
+            self.note_guard_block(url, "chaîne de redirections trop rapide", owner);
             return true;
         }
         false
     }
 
-    fn note_guard_block(&self, url: &str, kind: &str) {
-        self.blocked.set(self.blocked.get().saturating_add(1));
+    fn note_guard_block(&self, url: &str, kind: &str, owner: usize) {
+        let mut blocked = self.blocked_by_owner.borrow_mut();
+        let value = blocked.entry(owner).or_insert(0);
+        *value = value.saturating_add(1);
+        drop(blocked);
         self.schedule_notify(false);
         self.log_line(format!(
             "redirection bloquée ({kind}) : {}",
@@ -1938,14 +2018,15 @@ s.textContent+={};}})();",
 
     /// Une fenêtre demandée par `window.open` ne doit pas créer d'onglet si les
     /// listes désignent ce document (popups publicitaires des sites de streaming).
-    pub fn popup_should_suppress(&self, url: &str) -> bool {
+    pub fn popup_should_suppress(&self, url: &str, owner: usize) -> bool {
         if !url.starts_with("http") {
             return false;
         }
+        let top_url = self.top_url_for(owner);
         let (enabled, aggressive, listed) = {
             let config = self.config.borrow();
-            let listed = allowlisted(url, &config.allowlist)
-                || allowlisted(&self.top_url.borrow(), &config.allowlist);
+            let listed =
+                allowlisted(url, &config.allowlist) || allowlisted(&top_url, &config.allowlist);
             (config.enabled, config.aggressive, listed)
         };
         if !enabled || listed {
@@ -1955,7 +2036,7 @@ s.textContent+={};}})();",
         let Some(engine) = engine.as_ref() else {
             return false;
         };
-        let blocked = document_rule_blocked(engine, aggressive, &self.top_url.borrow(), url);
+        let blocked = document_rule_blocked(engine, aggressive, &top_url, url);
         if blocked {
             self.log_line(format!(
                 "popup publicitaire supprimée : {}",
@@ -1969,7 +2050,7 @@ s.textContent+={};}})();",
     /// **avant** le lancement de la navigation : le script doit être enregistré
     /// avant la création du document pour précéder les scripts de la page.
     /// Le JS injecté ne s'applique qu'aux cadres dont `location.hostname` égale
-    /// l'hôte (une seule WebView2 est partagée entre onglets).
+    /// l'hôte, dans le contrôleur de cette WebView.
     pub fn prime_for_url(&self, content: &WebView, url: &str) {
         self.prime_for_url_with(content, url, false);
     }
@@ -1983,21 +2064,22 @@ s.textContent+={};}})();",
     }
 
     fn prime_for_url_with(&self, content: &WebView, url: &str, wait: bool) {
-        let Some((host, script)) = self.cosmetic_script_for_url(url) else {
+        let owner = Self::owner_of(content);
+        let Some((host, script)) = self.cosmetic_script_for_url(url, owner) else {
             return;
         };
         // SAFETY: contrôleur appartenant au thread UI propriétaire du contrôleur.
         let Ok(core) = (unsafe { content.controller().CoreWebView2() }) else {
             return;
         };
-        self.register_doc_script(&core, &host, script, wait);
+        self.register_doc_script(&core, owner, &host, script, wait);
     }
 
     /// Calcule le script document-start d'une URL et met à jour l'état générique
     /// du host courant. Retourne `None` uniquement pour une URL non HTTP(S).
     /// Le moteur de secours (réseau seul) ne pose pas de cosmétique : le vrai
     /// moteur pourra ainsi l'injecter proprement sur la page déjà ouverte.
-    fn cosmetic_script_for_url(&self, url: &str) -> Option<(String, Option<String>)> {
+    fn cosmetic_script_for_url(&self, url: &str, owner: usize) -> Option<(String, Option<String>)> {
         if !url.starts_with("http") {
             return None;
         }
@@ -2011,17 +2093,21 @@ s.textContent+={};}})();",
                 let engine = self.engine.borrow();
                 if let Some(engine) = engine.as_ref() {
                     if self.fallback_engine.get() {
-                        self.generic_active.set(false);
-                        self.generic_exceptions.borrow_mut().clear();
-                        if self.picker_pending.get() {
+                        self.generic_active.borrow_mut().insert(owner, false);
+                        self.generic_exceptions.borrow_mut().remove(&owner);
+                        if self.picker_owner.get() == Some(owner) {
                             Some(PICKER_JS.to_owned())
                         } else {
                             None
                         }
                     } else {
                         let res = engine.url_cosmetic_resources(url);
-                        *self.generic_exceptions.borrow_mut() = res.exceptions.clone();
-                        self.generic_active.set(!res.generichide);
+                        self.generic_exceptions
+                            .borrow_mut()
+                            .insert(owner, res.exceptions.clone());
+                        self.generic_active
+                            .borrow_mut()
+                            .insert(owner, !res.generichide);
                         let mut script = None;
                         if !res.hide_selectors.is_empty()
                             || !res.injected_script.is_empty()
@@ -2030,7 +2116,7 @@ s.textContent+={};}})();",
                         {
                             script = Some(document_start_script(&host, &res));
                         }
-                        if self.picker_pending.get() {
+                        if self.picker_owner.get() == Some(owner) {
                             // Le sélecteur d'élément doit être armé sur ce document
                             // même si la navigation recharge la page.
                             match &mut script {
@@ -2061,6 +2147,7 @@ s.textContent+={};}})();",
     fn register_doc_script(
         &self,
         core: &ICoreWebView2,
+        owner: usize,
         host: &str,
         script: Option<String>,
         wait: bool,
@@ -2070,7 +2157,10 @@ s.textContent+={};}})();",
         let js;
         {
             let mut entries = self.doc_scripts.borrow_mut();
-            if let Some(pos) = entries.iter().position(|e| e.host == host) {
+            if let Some(pos) = entries
+                .iter()
+                .position(|e| e.owner == owner && e.host == host)
+            {
                 match &script {
                     None => {
                         retired.push(entries.remove(pos).id);
@@ -2104,14 +2194,19 @@ s.textContent+={};}})();",
             entries.insert(
                 0,
                 DocEntry {
+                    owner,
                     host: host.to_owned(),
                     hash,
                     generation,
                     id: None,
                 },
             );
-            while entries.len() > MAX_DOC_SCRIPTS {
-                retired.push(entries.pop().expect("registre non vide").id);
+            while entries.iter().filter(|entry| entry.owner == owner).count() > MAX_DOC_SCRIPTS {
+                let pos = entries
+                    .iter()
+                    .rposition(|entry| entry.owner == owner)
+                    .expect("entrée du propriétaire");
+                retired.push(entries.remove(pos).id);
             }
         }
         for id in &retired {
@@ -2143,6 +2238,7 @@ s.textContent+={};}})();",
                         complete_doc_script_registration(
                             &weak,
                             &core_done,
+                            owner,
                             generation,
                             res.is_ok(),
                             id,
@@ -2153,7 +2249,7 @@ s.textContent+={};}})();",
             if let Err(error) = outcome {
                 self.doc_scripts
                     .borrow_mut()
-                    .retain(|entry| entry.generation != generation);
+                    .retain(|entry| !(entry.owner == owner && entry.generation == generation));
                 self.log_line(format!(
                     "cosmétique : échec de l'enregistrement du script pour {host} : {error}"
                 ));
@@ -2164,6 +2260,7 @@ s.textContent+={};}})();",
                     complete_doc_script_registration(
                         &weak,
                         &core_done,
+                        owner,
                         generation,
                         res.is_ok(),
                         id,
@@ -2177,7 +2274,7 @@ s.textContent+={};}})();",
             {
                 self.doc_scripts
                     .borrow_mut()
-                    .retain(|entry| entry.generation != generation);
+                    .retain(|entry| !(entry.owner == owner && entry.generation == generation));
                 self.log_line(format!(
                     "cosmétique : échec de l'enregistrement du script pour {host} : {error}"
                 ));
@@ -2192,9 +2289,7 @@ s.textContent+={};}})();",
         content: &Rc<WebView>,
         ui: slint::Weak<BrowserWindow>,
     ) -> windows::core::Result<()> {
-        *self.ui.borrow_mut() = Some(ui);
-        *self.webview_cell.borrow_mut() = Some(content.clone());
-        self.start();
+        let owner = Self::owner_of(content);
         apply_tracking_prevention(content);
         let weak = Rc::downgrade(self);
         let env = content.environment();
@@ -2215,7 +2310,7 @@ s.textContent+={};}})();",
                 let mut rc = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
                 args.ResourceContext(&mut rc)?;
                 let method = pwstr(|p| request.Method(p))?.to_ascii_lowercase();
-                let Some(verdict) = adblock.verdict_for(&uri, rc.0, &method) else {
+                let Some(verdict) = adblock.verdict_for(&uri, rc.0, &method, owner) else {
                     return Ok(());
                 };
                 let redirect = match verdict {
@@ -2282,8 +2377,13 @@ s.textContent+={};}})();",
                 "bind : handler WebResourceRequested -> {}",
                 outcome.is_ok()
             ));
-            outcome
+            outcome?;
         }
+        self.webviews.borrow_mut().insert(owner, content.clone());
+        if self.ui.replace(Some(ui)).is_none() {
+            self.start();
+        }
+        Ok(())
     }
 }
 

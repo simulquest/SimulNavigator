@@ -13,7 +13,14 @@ pub struct Preferences {
     pub hide_on_videos: bool,
     pub address_suggestions: bool,
     pub suspend_hidden_pages: bool,
+    pub persistent_tabs: bool,
+    pub allow_microphone: bool,
+    pub allow_camera: bool,
+    pub allow_display_capture: bool,
     pub lightweight_ui: bool,
+    pub theme_index: i32,
+    pub custom_theme: Option<crate::theme::CustomTheme>,
+    pub custom_theme_active: bool,
     pub shortcuts: Vec<Shortcut>,
     pub ai_shortcut_enabled: bool,
     pub ai_shortcut_key: String,
@@ -49,7 +56,14 @@ impl Default for Preferences {
             hide_on_videos: true,
             address_suggestions: true,
             suspend_hidden_pages: false,
+            persistent_tabs: false,
+            allow_microphone: false,
+            allow_camera: false,
+            allow_display_capture: false,
             lightweight_ui: false,
+            theme_index: 0,
+            custom_theme: None,
+            custom_theme_active: false,
             shortcuts: Vec::new(),
             ai_shortcut_enabled: true,
             ai_shortcut_key: "I".into(),
@@ -83,8 +97,37 @@ mod tests {
         assert!(prefs.history_enabled);
         assert!(prefs.download_directory.is_none());
         assert!(!prefs.suspend_hidden_pages);
+        assert!(!prefs.persistent_tabs);
+        assert!(!prefs.allow_microphone && !prefs.allow_camera);
+        assert!(!prefs.allow_display_capture);
         assert!(!prefs.lightweight_ui);
         assert!(prefs.address_suggestions);
+        assert_eq!(prefs.theme_index, 0);
+        assert!(prefs.custom_theme.is_none());
+        assert!(!prefs.custom_theme_active);
+    }
+
+    #[test]
+    fn theme_selection_and_custom_theme_survive_serialization() {
+        let prefs = Preferences {
+            theme_index: 4,
+            custom_theme: Some(crate::theme::CustomTheme {
+                name: "Crépuscule".into(),
+                accent_dark: "#ffb86b".into(),
+                accent_light: "#a34d00".into(),
+                surface_dark: "#17100a".into(),
+                surface_light: "#fdf3e3".into(),
+                halo1: "#d97706".into(),
+                halo2: "#f43f5e".into(),
+            }),
+            custom_theme_active: true,
+            ..Preferences::default()
+        };
+        let reopened: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert_eq!(reopened.theme_index, 4);
+        assert!(reopened.custom_theme_active);
+        assert_eq!(reopened.custom_theme.unwrap().name, "Crépuscule");
     }
 
     #[test]
@@ -133,5 +176,21 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
         assert!(reopened.suspend_hidden_pages);
         assert!(reopened.lightweight_ui);
+    }
+
+    #[test]
+    fn media_permissions_and_persistent_tabs_survive_serialization() {
+        let prefs = Preferences {
+            persistent_tabs: true,
+            allow_microphone: true,
+            allow_camera: true,
+            allow_display_capture: true,
+            ..Preferences::default()
+        };
+        let reopened: Preferences =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        assert!(reopened.persistent_tabs);
+        assert!(reopened.allow_microphone && reopened.allow_camera);
+        assert!(reopened.allow_display_capture);
     }
 }

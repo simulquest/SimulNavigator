@@ -1,4 +1,4 @@
-param([string]$ExecutablePath = '')
+param([string]$ExecutablePath = '', [switch]$Persistent)
 
 # Profil isolé et serveur local avec compteur de requêtes : aucun service externe.
 # Les messages clavier éventuels ciblent uniquement la fenêtre du navigateur de test.
@@ -79,7 +79,7 @@ public static class BrowserTabsTest {
 
 if (!$ExecutablePath) { $ExecutablePath = Join-Path $PSScriptRoot '..\target\debug\SimulNavigator.exe' }
 $ExecutablePath = (Resolve-Path $ExecutablePath).Path
-$profile = Join-Path 'C:\Windows\Temp\opencode' ('browser-tabs-test-' + [guid]::NewGuid())
+$profile = Join-Path $env:TEMP ('browser-tabs-test-' + [guid]::NewGuid())
 $null = New-Item -ItemType Directory -Path $profile
 $baseUrl = 'http://127.0.0.1:' + [BrowserTabsTest]::StartServer()
 $tabsFile = Join-Path $profile 'tabs.json'
@@ -93,7 +93,8 @@ $tabsFile = Join-Path $profile 'tabs.json'
     groups = @(@{ id=1; name='Lecture'; collapsed=$true })
     ungrouped_collapsed = $false
 } | ConvertTo-Json -Depth 5 | Set-Content $tabsFile -Encoding ASCII
-'{"hide_on_sites":false,"hide_on_videos":false}' | Set-Content (Join-Path $profile 'preferences.json') -Encoding ASCII
+@{hide_on_sites=$false; hide_on_videos=$false; persistent_tabs=$Persistent.IsPresent} |
+    ConvertTo-Json | Set-Content (Join-Path $profile 'preferences.json') -Encoding ASCII
 $checks = [System.Collections.Generic.List[string]]::new()
 
 function Find-Control([string]$Name) {
@@ -125,7 +126,7 @@ function Wait-Check([string]$Name, [scriptblock]$Check, [int]$Timeout=25) {
     throw "Échec : $Name (diagnostics : $profile)"
 }
 function Wait-Page([string]$Route) {
-    Wait-Check "Page $Route chargée" { $script:process.MainWindowTitle -eq "Test $Route — Mini Navigator" -and (Saved-Tabs).tabs.title -contains "Test $Route" }
+    Wait-Check "Page $Route chargée" { $script:process.MainWindowTitle -eq "Test $Route — SimulNavigator" -and (Saved-Tabs).tabs.title -contains "Test $Route" }
 }
 function Navigate([string]$Route) {
     $address = Find-Control 'Recherche ou adresse web'
@@ -137,7 +138,7 @@ function Navigate([string]$Route) {
 function Start-Browser {
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName=$ExecutablePath; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
-    $info.EnvironmentVariables['MINI_NAVIGATOR_DATA_DIR']=$profile
+    $info.EnvironmentVariables['SIMUL_NAVIGATOR_DATA_DIR']=$profile
     $info.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER']=$profile
     $info.RedirectStandardError=$true
     $script:process=[System.Diagnostics.Process]::Start($info)
@@ -166,16 +167,28 @@ try {
     Wait-Check 'Une seule WebView2 créée à la première navigation' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
     Wait-Check 'Panneau Slint ne chevauche pas la page native' { (Find-Control 'Adresse du nouvel onglet').Current.BoundingRectangle.Right -le [BrowserTabsTest]::WebviewLeft($script:window) }
     Wait-Check 'Seule la page sélectionnée est demandée' { [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 0 }
+    if ($Persistent) {
+        Click "Ouvrir l'onglet Page B"; Wait-Page '/b'
+        Click "Ouvrir l'onglet Test /a"; Wait-Page '/a'
+        Wait-Check 'Deux contrôleurs, une seule requête par page' {
+            [BrowserTabsTest]::Webviews($script:window) -eq 2 -and [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 1
+        }
+        Click "Fermer l'onglet Test /b"
+        Wait-Check 'Fermeture du contrôleur inactif sans rechargement' {
+            [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 1
+        }
+        return
+    }
     Navigate '/a2'; Wait-Page '/a2'
     Click "Ouvrir l'onglet Page B"; Wait-Page '/b'
-    Wait-Check 'La même WebView2 est partagée entre les onglets' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
+    Wait-Check 'Une seule WebView2 reste chargée' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
     Wait-Check 'Le second onglet possède son propre historique' { !(Find-Control 'Retour (Alt+←)').Current.IsEnabled }
     Click "Ouvrir l'onglet Test /a2"; Wait-Page '/a2'
     Click 'Retour (Alt+←)'; Wait-Page '/a'
     Wait-Check 'Retour indépendant du premier onglet' { ((Saved-Tabs).tabs | Where-Object id -eq 3).url -eq "$baseUrl/b" }
     $beforeA = [BrowserTabsTest]::Count('/a')
     Click 'Replier Lecture'
-    Wait-Check 'Replier conserve la page active sans nouveau chargement' { $null -ne (Find-Control 'Déplier Lecture') -and $script:process.MainWindowTitle -eq 'Test /a — Mini Navigator' -and [BrowserTabsTest]::Count('/a') -eq $beforeA }
+    Wait-Check 'Replier conserve la page active sans nouveau chargement' { $null -ne (Find-Control 'Déplier Lecture') -and $script:process.MainWindowTitle -eq 'Test /a — SimulNavigator' -and [BrowserTabsTest]::Count('/a') -eq $beforeA }
     Click 'Déplier Lecture'
     Set-Value 'Nom de la catégorie' 'Travail'
     Click 'Créer la catégorie'
@@ -190,7 +203,7 @@ try {
     Wait-Check 'Suppression de catégorie conserve ses onglets' { ((Saved-Tabs).tabs | Where-Object id -eq 2).group_id -eq 0 -and (Saved-Tabs).tabs.Count -eq 4 }
     Set-Value 'Adresse du nouvel onglet' "$baseUrl/prepared"
     Click 'Ajouter sans charger'
-    Wait-Check 'Ajout différé sans aucune requête ni changement de page' { (Saved-Tabs).tabs.Count -eq 5 -and [BrowserTabsTest]::Count('/prepared') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /a — Mini Navigator' }
+    Wait-Check 'Ajout différé sans aucune requête ni changement de page' { (Saved-Tabs).tabs.Count -eq 5 -and [BrowserTabsTest]::Count('/prepared') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /a — SimulNavigator' }
     Click "Ouvrir l'onglet 127.0.0.1"; Wait-Page '/prepared'
     Click "Fermer l'onglet Test /prepared"; Wait-Page '/slow'
     Click "Ouvrir l'onglet Test /a"; Wait-Page '/a'
@@ -198,7 +211,7 @@ try {
     Click "Ouvrir l'onglet Test /b"; Wait-Page '/b'
     # Laisser finir la réponse retardée du serveur : elle ne doit pas écraser l'onglet B.
     Start-Sleep -Milliseconds 2200
-    Wait-Check 'Changement rapide ignore les événements de l ancienne page' { $script:process.MainWindowTitle -eq 'Test /b — Mini Navigator' -and ((Saved-Tabs).tabs | Where-Object id -eq 3).url -eq "$baseUrl/b" }
+    Wait-Check 'Changement rapide ignore les événements de l ancienne page' { $script:process.MainWindowTitle -eq 'Test /b — SimulNavigator' -and ((Saved-Tabs).tabs | Where-Object id -eq 3).url -eq "$baseUrl/b" }
     Click 'Replier Lecture'
     $beforeRestartA=[BrowserTabsTest]::Count('/a'); $beforeRestartB=[BrowserTabsTest]::Count('/b')
     Stop-Browser
@@ -210,7 +223,7 @@ try {
     Wait-Check 'Bouton de nouvelle fenêtre accessible dans la page' { $null -ne (Find-Control 'Ouvrir une autre page') }
     $beforePopupCount=(Saved-Tabs).tabs.Count
     Click 'Ouvrir une autre page'
-    Wait-Check 'Nouvelle fenêtre convertie en onglet non chargé' { (Saved-Tabs).tabs.Count -eq $beforePopupCount + 1 -and [BrowserTabsTest]::Count('/popup-target') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /b — Mini Navigator' }
+    Wait-Check 'Nouvelle fenêtre convertie en onglet non chargé' { (Saved-Tabs).tabs.Count -eq $beforePopupCount + 1 -and [BrowserTabsTest]::Count('/popup-target') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /b — SimulNavigator' }
     Click "Fermer l'onglet 127.0.0.1"
     Wait-Check 'Fermer un onglet inactif ne recharge pas la page active' { (Saved-Tabs).tabs.Count -eq $beforePopupCount -and [BrowserTabsTest]::Count('/b') -eq $beforeRestartB + 1 }
     $metadata=Get-Content $tabsFile -Raw -Encoding UTF8

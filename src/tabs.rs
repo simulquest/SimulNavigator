@@ -139,6 +139,14 @@ impl Tabs {
         self.tabs.iter_mut().find(|tab| Some(tab.id) == self.active)
     }
 
+    pub fn tab_by_id(&self, id: i32) -> Option<&Tab> {
+        self.tabs.iter().find(|tab| tab.id == id)
+    }
+
+    fn tab_mut(&mut self, id: i32) -> Option<&mut Tab> {
+        self.tabs.iter_mut().find(|tab| tab.id == id)
+    }
+
     pub fn select(&mut self, id: i32) -> bool {
         if !self.tabs.iter().any(|tab| tab.id == id) || self.active == Some(id) {
             return false;
@@ -192,10 +200,16 @@ impl Tabs {
     }
 
     pub fn navigate(&mut self, url: &str) {
+        if let Some(id) = self.active {
+            self.navigate_tab(id, url);
+        }
+    }
+
+    pub fn navigate_tab(&mut self, id: i32, url: &str) {
         if !valid_url(url) {
             return;
         }
-        if let Some(tab) = self.active_mut()
+        if let Some(tab) = self.tab_mut(id)
             && tab.url != url
         {
             tab.navigation.truncate(tab.position + 1);
@@ -210,11 +224,18 @@ impl Tabs {
         self.trim_navigation_budget();
     }
 
+    #[cfg(test)]
     pub fn commit(&mut self, url: &str, title: &str) {
+        if let Some(id) = self.active {
+            self.commit_tab(id, url, title);
+        }
+    }
+
+    pub fn commit_tab(&mut self, id: i32, url: &str, title: &str) {
         if !valid_url(url) {
             return;
         }
-        if let Some(tab) = self.active_mut() {
+        if let Some(tab) = self.tab_mut(id) {
             tab.url = url.into();
             tab.title = page_name(url, title);
             if let Some(current) = tab.navigation.get_mut(tab.position) {
@@ -387,6 +408,26 @@ mod tests {
         assert!(tabs.select(id));
         assert!(!tabs.select(id));
         assert_eq!(tabs.active().unwrap().url, "https://example.com/");
+    }
+
+    #[test]
+    fn background_navigation_does_not_change_the_selected_tab() {
+        let mut tabs = Tabs::default();
+        let first = tabs.active_id().unwrap();
+        let other = tabs.add("https://example.com/", "Autre", 0).unwrap();
+        tabs.navigate_tab(other, "https://example.com/b");
+        tabs.commit_tab(other, "https://example.com/c", "Redirection");
+        assert_eq!(tabs.active_id(), Some(first));
+        assert_eq!(tabs.active().unwrap().url, "");
+        assert!(!tabs.can_go_back());
+        assert_eq!(tabs.tab_by_id(other).unwrap().title, "Redirection");
+        tabs.select(other);
+        assert_eq!(tabs.step(true).as_deref(), Some("https://example.com/"));
+        assert_eq!(tabs.step(false).as_deref(), Some("https://example.com/c"));
+        tabs.close(other);
+        tabs.commit_tab(other, "https://example.com/late", "Tardif");
+        assert!(tabs.tab_by_id(other).is_none());
+        assert_eq!(tabs.active_id(), Some(first));
     }
 
     #[test]

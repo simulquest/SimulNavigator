@@ -3,30 +3,41 @@ import { Palette } from "std-widgets.slint";
 // Une palette commune à la fenêtre principale et aux fenêtres secondaires.
 export global Design {
     in property <bool> lightweight: false;
+    // 0 Menthe, 1 Forêt, 2 Océan, 3 Nébuleuse, 4 Ambre, 5 Corail
+    in property <int> theme-index: 0;
+    in property <bool> custom-theme: false;
+    in property <color> custom-accent-dark: #8dffb5;
+    in property <color> custom-accent-light: #0b7a4b;
+    in property <color> custom-surface-dark: #08150e;
+    in property <color> custom-surface-light: #eef8f1;
+    in property <color> custom-halo-1: #1f9d55;
+    in property <color> custom-halo-2: #9acd32;
+    private property <int> theme-slot: clamp(self.theme-index, 0, 5);
+    private property <[color]> accents-sombres: [#8dffb5, #86c99a, #7cc8ff, #c3a6ff, #ffc46b, #ff9db0];
+    private property <[color]> accents-clairs: [#0b7a4b, #2f6b45, #0b5f99, #6238b5, #8a5200, #a82a4c];
+    private property <[color]> fonds-sombres: [#08150e, #0c120d, #07111f, #100c1f, #15100a, #180c12];
+    private property <[color]> fonds-clairs: [#eef8f1, #f0f4ee, #eef5fb, #f4f1fb, #fbf6ed, #fcf0f2];
+    out property <[color]> halos-1: [#1f9d55, #2f6b45, #1d5fbf, #6d3fd1, #c2641a, #c2365a];
+    out property <[color]> halos-2: [#9acd32, #6b7f3a, #14b8a6, #d9469a, #d9a406, #ff8a5b];
+    out property <color> halo-1: self.custom-theme ? self.custom-halo-1 : self.halos-1[self.theme-slot];
+    out property <color> halo-2: self.custom-theme ? self.custom-halo-2 : self.halos-2[self.theme-slot];
     out property <bool> dark: Palette.color-scheme != ColorScheme.light;
-    out property <color> surface: self.dark ? #0b1018 : #edf3fb;
-    out property <color> panel: self.lightweight ? (self.dark ? #161f2b : #ffffff) : (self.dark ? #161f2bcc : #ffffffcf);
-    out property <color> field: self.dark ? #1b2635 : #ffffff;
-    out property <color> foreground: self.dark ? #eef4fc : #182a43;
-    out property <color> muted: self.dark ? #a1b0c5 : #526681;
-    out property <color> border: self.dark ? #d7e8ff20 : #314e752a;
-    out property <color> hover: self.dark ? #30425b : #dce9fb;
-    out property <color> accent: self.dark ? #8cc7ff : #2564b5;
+    out property <color> surface: self.custom-theme ? (self.dark ? self.custom-surface-dark : self.custom-surface-light) : (self.dark ? self.fonds-sombres[self.theme-slot] : self.fonds-clairs[self.theme-slot]);
+    out property <color> panel: self.lightweight ? (self.dark ? #171c30 : #ffffff) : (self.dark ? #ffffff12 : #ffffffb8);
+    out property <color> shadow: self.lightweight ? transparent : (self.dark ? #00000066 : #1b234026);
+    out property <color> field: self.dark ? self.surface.brighter(90%) : #ffffff;
+    out property <color> foreground: self.dark ? #eef3ff : #161b2e;
+    out property <color> muted: self.dark ? #b3bbc0 : #535c62;
+    out property <color> border: self.dark ? #ffffff24 : #1b23401f;
+    out property <color> hover: self.surface.mix(self.accent, 80%);
+    out property <color> accent: self.custom-theme ? (self.dark ? self.custom-accent-dark : self.custom-accent-light) : (self.dark ? self.accents-sombres[self.theme-slot] : self.accents-clairs[self.theme-slot]);
 }
 
 export component AmbientBackground inherits Rectangle {
     background: Design.surface;
     clip: true;
-    if !Design.lightweight: Rectangle {
-        x: parent.width - self.width + 240px; y: -220px;
-        width: 1000px; height: 780px;
-        background: @radial-gradient(circle, Design.dark ? #458bca88 : #7fb9fb66 0%, transparent 72%);
-    }
-    if !Design.lightweight: Rectangle {
-        x: -360px; y: parent.height - 540px;
-        width: 1040px; height: 860px;
-        background: @radial-gradient(circle, Design.dark ? #327eaf77 : #91cfff55 0%, transparent 70%);
-    }
+    if !Design.lightweight: Rectangle { background: @radial-gradient(circle, Design.halo-1.with-alpha(33%) 0%, transparent 100%); x: parent.width * 0.45; y: -parent.height * 0.5; width: parent.width; height: parent.height; }
+    if !Design.lightweight: Rectangle { background: @radial-gradient(circle, Design.halo-2.with-alpha(27%) 0%, transparent 100%); x: -parent.width * 0.45; y: parent.height * 0.5; width: parent.width; height: parent.height; }
 }
 
 // Bouton commun, sans changer les noms/actions exposés à l'accessibilité.
@@ -40,10 +51,10 @@ export component DesignButton inherits Rectangle {
     preferred-height: 32px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    border-radius: 10px;
+    border-radius: self.height / 2;
     border-width: 1px;
     border-color: keys.has-focus ? Design.accent : Design.border;
-    background: root.primary ? (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%)) : touch.has-hover || keys.has-focus ? Design.hover : Design.lightweight ? Design.field : Design.field.with-alpha(75%);
+    background: root.primary ? (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%)) : touch.has-hover || keys.has-focus ? Design.hover : Design.field;
     animate background { duration: Design.lightweight ? 0ms : 150ms; }
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: button;

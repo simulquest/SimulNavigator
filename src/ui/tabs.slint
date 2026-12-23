@@ -17,6 +17,8 @@ export component BrowserTabPanel inherits Rectangle {
     callback new-tab;
     callback add-tab(string);
     callback activate-tab(int);
+    callback hover-tab(int, length);
+    callback leave-tab;
     callback close-tab(int);
     callback toggle-group(int);
     callback save-group(int, string);
@@ -27,31 +29,16 @@ export component BrowserTabPanel inherits Rectangle {
     private property <int> editing-group: 0;
     Rectangle {
         x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
-        border-radius: 16px; border-width: 1px; border-color: root.border;
+        border-radius: 26px; drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Design.shadow; border-width: 1px; border-color: root.border;
         background: root.surface;
     }
     VerticalLayout {
         padding: 18px;
         spacing: 10px;
         HorizontalLayout {
-            Text { text: "ONGLETS"; color: root.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+            Text { text: "Onglets"; color: root.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
             Button { text: "+"; accessible-label: "Nouvel onglet (Ctrl+T)"; clicked => { root.new-tab(); } }
         }
-        LineEdit { text <=> root.new-address; placeholder-text: "Adresse ou recherche…"; accessible-label: "Adresse du nouvel onglet"; }
-        Button {
-            text: "Ajouter sans charger";
-            enabled: root.new-address != "";
-            clicked => { root.add-tab(root.new-address); root.new-address = ""; }
-        }
-        HorizontalLayout {
-            spacing: 4px;
-            LineEdit { text <=> root.group-name; placeholder-text: "Nom de catégorie…"; accessible-label: "Nom de la catégorie"; }
-            Button { text: root.editing-group == 0 ? "+" : "✓"; accessible-label: root.editing-group == 0 ? "Créer la catégorie" : "Renommer la catégorie";
-                enabled: root.group-name != "";
-                clicked => { root.save-group(root.editing-group, root.group-name); root.editing-group = 0; root.group-name = ""; }
-            }
-        }
-        if root.editing-group != 0: Button { text: "Annuler le renommage"; clicked => { root.editing-group = 0; root.group-name = ""; } }
         ListView {
             vertical-stretch: 1;
             viewport-width: self.visible-width;
@@ -79,13 +66,13 @@ export component BrowserTabPanel inherits Rectangle {
                             if row.id != 0: Button { text: "×"; accessible-label: "Supprimer la catégorie " + row.title; clicked => { root.delete-group(row.id); if root.editing-group == row.id { root.editing-group = 0; root.group-name = ""; } } }
                         }
                     }
-                    if !row.category: Rectangle {
+                    if !row.category: tab-row := Rectangle {
                         x: 0px;
                         y: 0px;
                         width: parent.width - 32px;
                         height: parent.height;
                         background: tab-touch.has-hover || tab-keys.has-focus ? root.hover : transparent;
-                        border-radius: 9px;
+                        border-radius: 16px;
                         animate background { duration: Design.lightweight ? 0ms : 150ms; }
                         border-width: tab-keys.has-focus ? 1px : 0px;
                         border-color: root.accent;
@@ -95,11 +82,36 @@ export component BrowserTabPanel inherits Rectangle {
                         forward-focus: tab-keys;
                         Text { x: 8px; width: parent.width - 14px; height: parent.height; text: (row.selected ? "● " : "") + row.title; color: row.selected ? root.accent : root.foreground; vertical-alignment: center; overflow: elide; }
                         tab-keys := FocusScope { key-pressed(event) => { if event.text == "\n" || event.text == " " { root.activate-tab(row.id); return accept; } return reject; } }
-                        tab-touch := TouchArea { mouse-cursor: pointer; clicked => { tab-keys.focus(); root.activate-tab(row.id); } }
+                        tab-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            changed has-hover => {
+                                if self.has-hover {
+                                    root.hover-tab(row.id, tab-row.absolute-position.y);
+                                } else {
+                                    root.leave-tab();
+                                }
+                            }
+                            clicked => { tab-keys.focus(); root.leave-tab(); root.activate-tab(row.id); }
+                        }
                     }
                     if !row.category: Button { x: parent.width - 30px; width: 30px; height: parent.height; text: "×"; accessible-label: "Fermer l'onglet " + row.title; clicked => { root.close-tab(row.id); } }
                 }
         }
+        LineEdit { text <=> root.new-address; placeholder-text: "Adresse ou recherche…"; accessible-label: "Adresse du nouvel onglet"; }
+        Button {
+            text: "Ajouter sans charger";
+            enabled: root.new-address != "";
+            clicked => { root.add-tab(root.new-address); root.new-address = ""; }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            LineEdit { text <=> root.group-name; placeholder-text: "Nom de catégorie…"; accessible-label: "Nom de la catégorie"; }
+            Button { text: root.editing-group == 0 ? "+" : "✓"; accessible-label: root.editing-group == 0 ? "Créer la catégorie" : "Renommer la catégorie";
+                enabled: root.group-name != "";
+                clicked => { root.save-group(root.editing-group, root.group-name); root.editing-group = 0; root.group-name = ""; }
+            }
+        }
+        if root.editing-group != 0: Button { text: "Annuler le renommage"; clicked => { root.editing-group = 0; root.group-name = ""; } }
         if root.active-name != "": Text { text: "Actif : " + root.active-name; color: root.muted; overflow: elide; }
         if root.status != "": Text { text: root.status; color: root.muted; wrap: word-wrap; font-size: 11px; }
 

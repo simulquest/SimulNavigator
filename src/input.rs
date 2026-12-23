@@ -217,7 +217,7 @@ mod tests {
         for key in [b'L' as u16, b'R' as u16, VK_LEFT.0, VK_RIGHT.0] {
             assert_eq!(shortcut(key, false, false), None);
         }
-        for key in [b'C', b'V', b'X', b'A'] {
+        for key in *b"CVXA" {
             assert_eq!(shortcut(key as u16, true, false), None);
         }
     }

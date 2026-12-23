@@ -31,7 +31,8 @@ component SiteCard inherits Rectangle {
     in property <bool> recent: false;
     callback open;
     callback remove;
-    border-radius: 14px;
+    border-radius: 22px;
+    drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Design.shadow;
     border-width: 1px;
     border-color: keys.has-focus ? Design.accent : Design.border;
     background: touch.has-hover || keys.has-focus ? (Design.lightweight ? Design.hover : Design.hover.with-alpha(82%)) : Design.panel;
@@ -93,7 +94,7 @@ export component HomePanel inherits Rectangle {
             height: max(440px, root.wide ? max(activity.y + activity.height, links.y + links.height) + root.inset : links.y + links.height + root.inset);
             Text {
                 x: root.inset; y: 38px; width: parent.width - 2 * root.inset; height: 38px;
-                text: root.greeting; color: Design.foreground; font-size: 28px; font-weight: 500;
+                text: root.greeting; color: Design.foreground; font-size: 32px; font-weight: 300;
             }
             Text {
                 x: root.inset; y: 80px; width: parent.width - 2 * root.inset; height: 34px;
@@ -106,7 +107,7 @@ export component HomePanel inherits Rectangle {
                 height: root.recent.length == 0 ? 146px : 40px + ceil(root.recent.length / self.columns) * 150px;
                 Text { x: 0px; y: 0px; width: parent.width; height: 25px; text: "Activité récente"; color: Design.foreground; font-size: 16px; }
                 if root.recent.length == 0: Rectangle {
-                    y: 40px; height: 100px; border-radius: 14px; border-width: 1px; border-color: Design.border; background: Design.panel;
+                    y: 40px; height: 100px; border-radius: 22px; border-width: 1px; border-color: Design.border; background: Design.panel;
                     Text { x: 18px; width: parent.width - 36px; text: root.history-enabled ? "Vos prochaines visites apparaîtront ici." : "Historique en pause. Aucune nouvelle visite enregistrée."; color: Design.muted; wrap: word-wrap; vertical-alignment: center; }
                 }
                 for site[index] in root.recent: SiteCard {
@@ -151,7 +152,7 @@ export component HomePanel inherits Rectangle {
         Rectangle {
             width: min(440px, parent.width - 32px); height: 300px;
             x: (parent.width - self.width) / 2; y: max(16px, (parent.height - self.height) / 2);
-            border-radius: 18px; background: Design.field; border-width: 1px; border-color: Design.border;
+            border-radius: 26px; background: Design.field; border-width: 1px; border-color: Design.border;
             TouchArea { }
             VerticalLayout {
                 padding: 24px; spacing: 12px;

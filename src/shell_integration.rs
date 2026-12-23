@@ -328,23 +328,39 @@ fn register_application(executable: &str, command: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Ouvre « Applications par défaut » : le choix final est fait par l'utilisateur.
-pub fn open_default_apps() -> io::Result<()> {
-    // SAFETY: verb, cible et paramètres sont des littéraux ou PCWSTR nuls.
+fn open_uri(target: &str) -> io::Result<()> {
+    let target = windows::core::HSTRING::from(target);
+    // SAFETY: verb et cible restent vivants pendant l'appel ; paramètres nuls.
     let result = unsafe {
         ShellExecuteW(
             None::<HWND>,
             w!("open"),
-            w!("ms-settings:defaultapps"),
+            &target,
             PCWSTR::null(),
             PCWSTR::null(),
             SW_SHOWNORMAL,
         )
     };
     if result.0 as isize <= 32 {
-        return Err(io::Error::other(
-            "Impossible d'ouvrir les applications par défaut Windows.",
-        ));
+        return Err(io::Error::other(format!(
+            "Impossible d'ouvrir {target} dans les paramètres Windows."
+        )));
     }
     Ok(())
+}
+
+/// Ouvre « Applications par défaut » : le choix final est fait par l'utilisateur.
+pub fn open_default_apps() -> io::Result<()> {
+    open_uri("ms-settings:defaultapps")
+}
+
+/// Ouvre confidentiellement le panneau Windows de confidentialité du micro ou
+/// de la caméra. Windows garde le dernier mot pour les applications de bureau.
+pub fn open_privacy_settings(kind: &str) -> io::Result<()> {
+    let target = match kind {
+        "microphone" => "ms-settings:privacy-microphone",
+        "camera" => "ms-settings:privacy-webcam",
+        _ => return Err(io::Error::other("Panneau de confidentialité inconnu.")),
+    };
+    open_uri(target)
 }
