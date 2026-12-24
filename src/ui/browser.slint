@@ -830,12 +830,13 @@ export component BrowserWindow inherits Window {
                             padding: 12px;
                             spacing: 12px;
                             VerticalLayout {
+                                horizontal-stretch: 1;
                                 spacing: 3px;
                                 Text { text: entry.title; color: root.foreground; font-weight: 600; overflow: elide; }
                                 Text { text: entry.url; color: root.accent; overflow: elide; }
                                 Text { text: entry.date; color: root.muted; font-size: 11px; }
                             }
-                            Button { text: "Ouvrir"; accessible-label: "Ouvrir " + entry.url; clicked => { root.open-history(entry.url); } }
+                            NavButton { icon: @image-url("icons/open.svg"); label: "Ouvrir " + entry.url; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.open-history(entry.url); } }
                         }
                         }
                     }
@@ -862,8 +863,8 @@ export component BrowserWindow inherits Window {
             HorizontalLayout {
                 spacing: 10px;
                 Button { text: "Enregistrer le dossier"; clicked => { root.save-download-directory(); } }
-                Button { text: "Ouvrir le dossier"; clicked => { root.open-download-directory(); } }
                 Rectangle { horizontal-stretch: 1; }
+                NavButton { icon: @image-url("icons/folder.svg"); label: "Ouvrir le dossier"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.open-download-directory(); } }
             }
             if root.download-directory-status != "": Text { text: root.download-directory-status; color: root.accent; wrap: word-wrap; }
             Text { text: root.download-status; color: root.muted; wrap: word-wrap; }
@@ -1020,7 +1021,7 @@ Text { text: "Bloqueur de publicités"; color: root.foreground; font-size: 22px;
                     permissions-settings := VerticalLayout {
                     spacing: 14px;
 Text { text: "Autorisations du navigateur"; color: root.foreground; font-size: 22px; }
-                    Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés (vérifiez aussi les réglages de confidentialité Windows)."; color: root.muted; wrap: word-wrap; }
+                    Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés. SimulNavigator étant une application de bureau classique, Windows ne la liste pas parmi les applications individuelles : activez « Laisser les applications de bureau accéder au microphone » (ou à la caméra) en bas de Confidentialité et sécurité → Microphone (ou Caméra)."; color: root.muted; wrap: word-wrap; }
                     opt-micro := OptionSwitch { focus-requested: root.settings-pending-focus == "micro-switch"; label: "Autoriser le microphone"; highlighted: root.settings-highlight == "micro-switch"; checked <=> root.allow-microphone; }
                     opt-camera := OptionSwitch { focus-requested: root.settings-pending-focus == "camera-switch"; label: "Autoriser la caméra"; highlighted: root.settings-highlight == "camera-switch"; checked <=> root.allow-camera; }
                     opt-capture := OptionSwitch { focus-requested: root.settings-pending-focus == "capture-switch"; label: "Autoriser la capture d'écran"; highlighted: root.settings-highlight == "capture-switch"; checked <=> root.allow-display-capture; }

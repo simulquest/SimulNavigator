@@ -27,6 +27,7 @@ public static class BrowserTabsTest {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint id);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
     struct POINT { public int X, Y; }
     struct RECT { public int Left, Top, Right, Bottom; }
     public static void ScrollDown(IntPtr hwnd) {
@@ -244,6 +245,26 @@ try {
     Wait-Check 'Une seule WebView2 créée à la première navigation' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
     Wait-Check 'Panneau Slint ne chevauche pas la page native' { (Find-Control '+ Catégorie').Current.BoundingRectangle.Right -le [BrowserTabsTest]::WebviewLeft($script:window) }
     Wait-Check 'Seule la page sélectionnée est demandée' { [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 0 }
+    Click 'Historique'
+    Wait-Check 'Action Ouvrir de l historique compacte, icône seule et alignée à droite' {
+        $control = Find-Control "Ouvrir $baseUrl/a"
+        if (!$control) { return $false }
+        $rect = $control.Current.BoundingRectangle
+        $windowRect = $script:root.Current.BoundingRectangle
+        $scale = [BrowserTabsTest]::GetDpiForWindow($script:window) / 96.0
+        [math]::Abs($rect.Width - 30 * $scale) -le 4 * $scale -and [math]::Abs($rect.Width - $rect.Height) -le 4 * $scale -and $rect.Right -gt $windowRect.Left + $windowRect.Width * 0.66
+    }
+    Click 'Téléchargements'
+    Wait-Check 'Action Ouvrir le dossier compacte, icône seule et alignée à droite' {
+        $control = Find-Control 'Ouvrir le dossier'
+        if (!$control) { return $false }
+        $rect = $control.Current.BoundingRectangle
+        $windowRect = $script:root.Current.BoundingRectangle
+        $scale = [BrowserTabsTest]::GetDpiForWindow($script:window) / 96.0
+        [math]::Abs($rect.Width - 30 * $scale) -le 4 * $scale -and [math]::Abs($rect.Width - $rect.Height) -le 4 * $scale -and $rect.Right -gt $windowRect.Left + $windowRect.Width * 0.66
+    }
+    Click 'Navigateur'
+    Wait-Check 'Retour à la page active après vérification des actions compactes' { $script:process.MainWindowTitle -eq 'Test /a — SimulNavigator' }
     if ($Media) {
         Click "Ouvrir l'onglet Test MP4"
         Wait-Check 'Mini lecteur du MP4 local et contrôles accessibles' {
@@ -276,7 +297,7 @@ try {
         }
         Click-Pointer 'Autorisations'
         Wait-Check 'Section Autorisations ouverte au clic' {
-            $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés (vérifiez aussi les réglages de confidentialité Windows).')
+            $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés. SimulNavigator étant une application de bureau classique, Windows ne la liste pas parmi les applications individuelles : activez « Laisser les applications de bureau accéder au microphone » (ou à la caméra) en bas de Confidentialité et sécurité → Microphone (ou Caméra).')
         }
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {

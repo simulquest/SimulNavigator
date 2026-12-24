@@ -354,13 +354,36 @@ pub fn open_default_apps() -> io::Result<()> {
     open_uri("ms-settings:defaultapps")
 }
 
-/// Ouvre confidentiellement le panneau Windows de confidentialité du micro ou
-/// de la caméra. Windows garde le dernier mot pour les applications de bureau.
+/// Retourne la page Windows de confidentialité du micro ou de la caméra.
+pub fn privacy_settings_target(kind: &str) -> io::Result<&'static str> {
+    match kind {
+        "microphone" => Ok("ms-settings:privacy-microphone"),
+        "camera" => Ok("ms-settings:privacy-webcam"),
+        _ => Err(io::Error::other("Panneau de confidentialité inconnu.")),
+    }
+}
+
+/// Ouvre la page de confidentialité Windows du micro ou de la caméra.
+/// Les applications de bureau classiques n'y sont pas listées individuellement :
+/// leur accès dépend de l'interrupteur global « Laisser les applications de bureau... ».
 pub fn open_privacy_settings(kind: &str) -> io::Result<()> {
-    let target = match kind {
-        "microphone" => "ms-settings:privacy-microphone",
-        "camera" => "ms-settings:privacy-webcam",
-        _ => return Err(io::Error::other("Panneau de confidentialité inconnu.")),
-    };
-    open_uri(target)
+    open_uri(privacy_settings_target(kind)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn privacy_settings_targets_use_supported_windows_uris() {
+        assert_eq!(
+            privacy_settings_target("microphone").unwrap(),
+            "ms-settings:privacy-microphone"
+        );
+        assert_eq!(
+            privacy_settings_target("camera").unwrap(),
+            "ms-settings:privacy-webcam"
+        );
+        assert!(privacy_settings_target("location").is_err());
+    }
 }

@@ -2987,9 +2987,9 @@ impl Browser {
             ui.set_allow_microphone(true);
             ui.set_allow_camera(true);
             ui.set_media_permissions_status(if saved {
-                "Micro et caméra activés. Si le site est encore refusé, vérifiez les réglages de confidentialité Windows pour les applications de bureau."
+                "Micro et caméra activés. Si le site est encore refusé, activez « Laisser les applications de bureau accéder au microphone » et « Laisser les applications de bureau accéder à la caméra » dans Confidentialité et sécurité → Microphone / Caméra (Windows ne liste pas SimulNavigator parmi les applications individuelles)."
             } else {
-                "Microphone et caméra autorisés pour cette session ; sauvegarde impossible. Vérifiez aussi les réglages de confidentialité Windows."
+                "Microphone et caméra autorisés pour cette session ; sauvegarde impossible. Vérifiez aussi que les applications de bureau sont autorisées dans Confidentialité et sécurité → Microphone / Caméra."
             }.into());
             ui.set_preferences_status(
                 if saved {
@@ -3005,8 +3005,16 @@ impl Browser {
     fn open_privacy_settings(&self, kind: &str) {
         let result = shell_integration::open_privacy_settings(kind);
         if let Some(ui) = self.ui.upgrade() {
+            let instruction = match kind {
+                "camera" => {
+                    "Paramètres Windows ouverts : en bas de la page Caméra, activez « Laisser les applications de bureau accéder à la caméra ». SimulNavigator n'apparaît pas dans la liste des applications individuelles."
+                }
+                _ => {
+                    "Paramètres Windows ouverts : en bas de la page Microphone, activez « Laisser les applications de bureau accéder au microphone ». SimulNavigator n'apparaît pas dans la liste des applications individuelles."
+                }
+            };
             ui.set_media_permissions_status(match result {
-                Ok(()) => "Paramètres Windows ouverts : vérifiez que l'accès est autorisé pour les applications de bureau.".into(),
+                Ok(()) => instruction.into(),
                 Err(error) => format!("Ouverture impossible : {error}").into(),
             });
         }
