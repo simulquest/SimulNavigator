@@ -221,6 +221,7 @@ try {
     Start-Sleep -Seconds 12
     Check-Running 'video' 'Un média en lecture empêche la suspension'
     Click 'Settings'
+    Click 'Apparence'
     Wait-Check 'Mode léger accessible' { if ($null -ne (Find-Control "Interface légère (moins d'effets et d'animations)")) { return $true }; [WebLifecycleTest]::ScrollDown($script:window); return $false }
     Toggle "Interface légère (moins d'effets et d'animations)"
     Click 'Enregistrer'
@@ -229,6 +230,7 @@ try {
     Start-Browser
     Click 'Settings'
     Wait-Check 'Suspension conservée après fermeture et redémarrage' { (Toggle-State 'Suspendre les pages cachées après 10 secondes') -eq [System.Windows.Automation.ToggleState]::On }
+    Click 'Apparence'
     Wait-Check 'Mode léger accessible après redémarrage' { if ($null -ne (Find-Control "Interface légère (moins d'effets et d'animations)")) { return $true }; [WebLifecycleTest]::ScrollDown($script:window); return $false }
     Wait-Check 'Mode léger conservé après redémarrage' { (Toggle-State "Interface légère (moins d'effets et d'animations)") -eq [System.Windows.Automation.ToggleState]::On }
     Toggle "Interface légère (moins d'effets et d'animations)"

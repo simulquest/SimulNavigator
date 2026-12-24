@@ -133,6 +133,7 @@ fn percent_decode(value: &str) -> Result<String, std::string::FromUtf8Error> {
 pub struct MediaState {
     pub present: bool,
     pub playing: bool,
+    pub played: bool,
     pub muted: bool,
     pub volume: f32,
     pub rate: f32,
@@ -146,6 +147,7 @@ impl Default for MediaState {
         Self {
             present: false,
             playing: false,
+            played: false,
             muted: false,
             volume: 1.0,
             rate: 1.0,
@@ -197,6 +199,8 @@ struct MediaReport {
     #[serde(default)]
     playing: bool,
     #[serde(default)]
+    played: bool,
+    #[serde(default)]
     muted: bool,
     #[serde(default = "default_volume")]
     volume: f32,
@@ -243,6 +247,7 @@ pub fn parse_report(body: &str) -> Option<MediaState> {
     Some(MediaState {
         present: true,
         playing: report.playing,
+        played: report.played || report.playing,
         muted: report.muted,
         volume: finite_or(report.volume, 1.0).clamp(0.0, 1.0),
         rate,
@@ -250,6 +255,14 @@ pub fn parse_report(body: &str) -> Option<MediaState> {
         duration: finite_or(report.duration, 0.0).max(0.0),
         fullscreen: report.fullscreen,
     })
+}
+
+/// Le mini lecteur ne s'affiche sur un site que pour un média réellement en
+/// lecture (ou déjà lu, donc mis en pause par l'utilisateur). Un élément
+/// video/audio préchargé, caché ou jamais lu ne suffit pas. Les fichiers
+/// média ouverts directement restent affichés dès leur chargement.
+pub fn should_show(state: &MediaState, direct_media_url: bool) -> bool {
+    state.present && (direct_media_url || state.playing || state.played)
 }
 
 /// Commandes fermées envoyées à la page. `value` n'est utilisé que pour
@@ -290,7 +303,7 @@ pub fn command_script(action: &str, value: f32) -> Option<String> {
     };
     Some(format!(
         "(() => {{ const find=()=>{{const all=[...document.querySelectorAll('video,audio')];\
-         if(!all.length)return null;return all.sort((a,b)=>((b.videoWidth||0)*(b.videoHeight||0))-((a.videoWidth||0)*(a.videoHeight||0)))[0];}};\
+         if(!all.length)return null;const srcOf=v=>v.currentSrc||v.src||(v.querySelector('source')?.src||'');const usable=all.filter(v=>srcOf(v));const list=usable.length?usable:all;return list.sort((a,b)=>((b.__simulPlayed?1:0)-(a.__simulPlayed?1:0))||(((b.paused||b.ended?0:1)-(a.paused||a.ended?0:1))||((b.videoWidth||0)*(b.videoHeight||0))-((a.videoWidth||0)*(a.videoHeight||0))))[0];}};\
          const v=window.__simulMediaVideo&&document.contains(window.__simulMediaVideo)?window.__simulMediaVideo:find();\
          if(!v){{window.__simulMediaReport&&window.__simulMediaReport();return;}}\
          {body} setTimeout(()=>window.__simulMediaReport&&window.__simulMediaReport(),30); }})()"
@@ -302,13 +315,28 @@ pub const PLAYER_SCRIPT: &str = r#"
   if (window !== window.top || window.__simulMediaInstalled) return;
   window.__simulMediaInstalled = true;
   let lastSent = 0, timer = 0, previous = '';
+  const directMedia = /\.(mp4|webm|ogv|mov|m4v|avi|mkv|mp3|wav|ogg|m4a|flac|opus)(\?|#|$)/i.test(location.href);
+  const srcOf = (v) => v.currentSrc || v.src || (v.querySelector('source') && v.querySelector('source').src) || '';
+  const isVisible = (v) => {
+    if (v.tagName === 'AUDIO') return true;
+    if ((v.videoWidth || 0) > 0 && (v.videoHeight || 0) > 0) return true;
+    const r = v.getClientRects && v.getClientRects()[0];
+    return !!r && r.width >= 16 && r.height >= 16;
+  };
   const find = () => {
     const all = [...document.querySelectorAll('video,audio')];
     if (!all.length) return null;
-    const usable = all.filter(v => v.currentSrc || v.src || v.readyState > 0);
-    const list = usable.length ? usable : all;
-    return list.sort((a, b) =>
-      ((b.videoWidth || 0) * (b.videoHeight || 0)) - ((a.videoWidth || 0) * (a.videoHeight || 0)))[0];
+    // Fichier média ouvert directement : le lecteur natif de Chromium est
+    // toujours le bon element, meme avant loadedmetadata.
+    if (directMedia) return all[0];
+    // Sur un site, seuls les medias charges et reellement visibles comptent :
+    // jamais un element cache, vide ou simplement precharge dans le DOM.
+    const usable = all.filter(v => srcOf(v) && v.readyState >= 1 && isVisible(v));
+    if (!usable.length) return null;
+    return usable.sort((a, b) =>
+      ((b.__simulPlayed ? 1 : 0) - (a.__simulPlayed ? 1 : 0)) ||
+      (((b.paused || b.ended ? 0 : 1) - (a.paused || a.ended ? 0 : 1)) ||
+      (((b.videoWidth || 0) * (b.videoHeight || 0)) - ((a.videoWidth || 0) * (a.videoHeight || 0)))))[0];
   };
   const report = () => {
     const now = Date.now();
@@ -319,12 +347,18 @@ pub const PLAYER_SCRIPT: &str = r#"
     clearTimeout(timer);
     timer = 0;
     lastSent = now;
-    const v = window.__simulMediaVideo && document.contains(window.__simulMediaVideo)
-      ? window.__simulMediaVideo : find();
-    window.__simulMediaVideo = v;
+    const remembered = window.__simulMediaVideo && document.contains(window.__simulMediaVideo)
+      ? window.__simulMediaVideo : null;
+    const v = find() || remembered;
+    if (v && !v.paused && !v.ended) v.__simulPlayed = true;
+    if (v) window.__simulMediaVideo = v;
+    // Sur un site, present exige une vraie lecture (en cours ou passee) :
+    // un lecteur jamais lance ne declenche pas la barre.
+    const show = !!v && (directMedia || !v.paused && !v.ended || !!v.__simulPlayed);
     const data = {
-      present: !!v,
+      present: show,
       playing: !!(v && !v.paused && !v.ended),
+      played: !!(v && v.__simulPlayed),
       muted: !!(v && v.muted),
       volume: v && Number.isFinite(v.volume) ? v.volume : 1,
       rate: v && Number.isFinite(v.playbackRate) ? v.playbackRate : 1,
@@ -428,6 +462,32 @@ mod tests {
         assert!(parse_report(&format!("SIMULMEDIA:{{}}{}", " ".repeat(1024))).is_none());
         assert!(parse_report("autre message").is_none());
         assert!(parse_report("SIMULMEDIA:pas-json").is_none());
+    }
+
+    #[test]
+    fn bar_stays_hidden_for_a_site_media_that_never_played() {
+        let idle = MediaState {
+            present: true,
+            duration: 50.0,
+            ..MediaState::default()
+        };
+        assert!(!should_show(&idle, false));
+        assert!(should_show(&idle, true));
+        let playing = MediaState {
+            playing: true,
+            ..idle.clone()
+        };
+        assert!(should_show(&playing, false));
+        let paused_after_playing = MediaState {
+            played: true,
+            ..idle
+        };
+        assert!(should_show(&paused_after_playing, false));
+        let reported = parse_report(
+            "SIMULMEDIA:{\"present\":true,\"playing\":false,\"played\":true,\"duration\":50}",
+        )
+        .unwrap();
+        assert!(reported.played && should_show(&reported, false));
     }
 
     #[test]

@@ -513,8 +513,8 @@ export component BrowserWindow inherits Window {
         address-input.select-all();
     }
     public function refocus-address() { address-input.focus(); }
-    public function focus-ai-settings() { root.settings-section = 2; root.select-tab(3); }
-    public function focus-credential-settings() { root.clear-credential-editor(); root.settings-section = 3; root.select-tab(3); }
+    public function focus-ai-settings() { root.settings-section = 6; root.select-tab(3); }
+    public function focus-credential-settings() { root.clear-credential-editor(); root.settings-section = 7; root.select-tab(3); }
     public function clear-credential-editor() { root.credential-origin = ""; root.credential-username = ""; root.credential-password = ""; root.credential-edit-id = 0; root.confirm-credential-save = false; root.confirm-credential-delete = 0; }
     changed settings-section => { root.clear-credential-editor(); }
     public function dismiss-address() { dismissed-focus.focus(); }
@@ -859,12 +859,22 @@ export component BrowserWindow inherits Window {
                 padding-left: max(16px, (root.width - 760px) / 2);
                 padding-right: max(16px, (root.width - 760px) / 2);
                 spacing: 14px;
-                HorizontalLayout {
+                VerticalLayout {
                     spacing: 10px;
-                    Button { text: "Général"; primary: root.settings-section == 0; clicked => { root.settings-section = 0; } }
-                    Button { text: "Vidéos"; primary: root.settings-section == 1; clicked => { root.settings-section = 1; } }
-                    Button { text: "Intégration IA"; primary: root.settings-section == 2; clicked => { root.settings-section = 2; } }
-                    Button { text: "Mots de passe"; primary: root.settings-section == 3; clicked => { root.clear-credential-editor(); root.settings-section = 3; } }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "Général"; primary: root.settings-section == 0; clicked => { root.settings-section = 0; } }
+                        Button { text: "Bloqueur"; primary: root.settings-section == 1; clicked => { root.settings-section = 1; } }
+                        Button { text: "Autorisations"; primary: root.settings-section == 2; clicked => { root.settings-section = 2; } }
+                        Button { text: "Apparence"; primary: root.settings-section == 3; clicked => { root.settings-section = 3; } }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "Raccourcis"; primary: root.settings-section == 4; clicked => { root.settings-section = 4; } }
+                        Button { text: "Vidéos"; primary: root.settings-section == 5; clicked => { root.settings-section = 5; } }
+                        Button { text: "Intégration IA"; primary: root.settings-section == 6; clicked => { root.settings-section = 6; } }
+                        Button { text: "Mots de passe"; primary: root.settings-section == 7; clicked => { root.clear-credential-editor(); root.settings-section = 7; } }
+                    }
                 }
                 if root.settings-section == 0: Rectangle {
                     height: root.settings-section == 0 ? general-settings.min-height : 0px;
@@ -872,7 +882,29 @@ export component BrowserWindow inherits Window {
                     vertical-stretch: 0;
                     general-settings := VerticalLayout {
                     spacing: 14px;
-                    Text { text: "Bloqueur de publicités"; color: root.foreground; font-size: 22px; }
+Text { text: "Historique de navigation"; color: root.foreground; font-size: 22px; }
+                    Text { text: root.history-enabled ? "Actif : les pages visitées sont enregistrées." : "En pause : aucune nouvelle page n'est enregistrée."; color: root.muted; wrap: word-wrap; }
+                    Button { text: root.history-enabled ? "Mettre l'historique en pause" : "Activer l'historique"; clicked => { root.toggle-history(); } }
+
+                    if root.history-control-status != "": Text { text: root.history-control-status; color: root.accent; wrap: word-wrap; }
+                    Text { text: "Barre de navigation sur les sites"; color: root.foreground; font-size: 22px; }
+                    OptionSwitch { label: "Masquer automatiquement la barre sur les sites"; checked <=> root.hide-on-sites; }
+                    OptionSwitch { label: "Afficher les suggestions sous la barre d'adresse"; checked <=> root.address-suggestions; }
+                    OptionSwitch { label: "Suspendre les pages cachées après 10 secondes"; checked <=> root.suspend-hidden-pages; }
+                    OptionSwitch { label: "Onglets persistants (garder les pages en mémoire)"; checked <=> root.persistent-tabs; }
+                                        Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
+                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
+Text { text: "Navigateur"; color: root.foreground; font-size: 22px; }
+                    Button { text: "Définir SimulNavigator par défaut"; accessible-label: "Enregistrer SimulNavigator comme navigateur par défaut et ouvrir les paramètres Windows"; clicked => { root.set-default-browser(); } }
+                    if root.default-browser-status != "": Text { text: root.default-browser-status; color: root.accent; wrap: word-wrap; }                    }
+                }
+                if root.settings-section == 1: Rectangle {
+                    height: root.settings-section == 1 ? adblock-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    adblock-settings := VerticalLayout {
+                    spacing: 14px;
+Text { text: "Bloqueur de publicités"; color: root.foreground; font-size: 22px; }
                     Text { text: root.adblock-enabled ? "Actif : publicités et traceurs tiers connus bloqués (EasyList, EasyPrivacy, Liste FR, filtres uBlock, Quick fixes et Unbreak). Le bouton ci-dessous agit immédiatement, sans « Enregistrer »." : "Désactivé : aucune requête n'est filtrée. Le bouton ci-dessous agit immédiatement, sans « Enregistrer »."; color: root.muted; wrap: word-wrap; }
                     Button { text: root.adblock-enabled ? "Désactiver le bloqueur de publicités" : "Activer le bloqueur de publicités"; clicked => { root.toggle-adblock(); } }
                     Text { text: root.adblock-aggressive ? "Mode renforcé activé : les publicités servies par le site lui-même sont aussi bloquées (risque de casser certains sites)." : "Mode renforcé désactivé : les publicités servies par le site lui-même ne sont pas bloquées en réseau."; color: root.muted; wrap: word-wrap; }
@@ -888,17 +920,15 @@ export component BrowserWindow inherits Window {
                     Button { text: "Enregistrer les listes personnalisées"; clicked => { root.save-adblock-custom-lists(); } }
                     Button { text: "Mettre à jour les listes maintenant"; clicked => { root.refresh-adblock-lists(); } }
                     Text { text: "Bloqueur intégré : supprime l'essentiel des publicités et traceurs tiers, avec les scriptlets uBlock (règles YouTube incluses). Certaines publicités servies par les sites eux-mêmes, intégrées aux vidéos ou contournant les listes peuvent rester ; YouTube modifie régulièrement ses défenses. Si un site ne fonctionne plus, désactivez le bloqueur avec le bouton ci-dessus, puis actualisez la page."; color: root.muted; wrap: word-wrap; }
-                    Text { text: "Historique de navigation"; color: root.foreground; font-size: 22px; }
-                    Text { text: root.history-enabled ? "Actif : les pages visitées sont enregistrées." : "En pause : aucune nouvelle page n'est enregistrée."; color: root.muted; wrap: word-wrap; }
-                    Button { text: root.history-enabled ? "Mettre l'historique en pause" : "Activer l'historique"; clicked => { root.toggle-history(); } }
-
-                    if root.history-control-status != "": Text { text: root.history-control-status; color: root.accent; wrap: word-wrap; }
-                    Text { text: "Barre de navigation sur les sites"; color: root.foreground; font-size: 22px; }
-                    OptionSwitch { label: "Masquer automatiquement la barre sur les sites"; checked <=> root.hide-on-sites; }
-                    OptionSwitch { label: "Afficher les suggestions sous la barre d'adresse"; checked <=> root.address-suggestions; }
-                    OptionSwitch { label: "Suspendre les pages cachées après 10 secondes"; checked <=> root.suspend-hidden-pages; }
-                    OptionSwitch { label: "Onglets persistants (garder les pages en mémoire)"; checked <=> root.persistent-tabs; }
-                    Text { text: "Autorisations du navigateur"; color: root.foreground; font-size: 22px; }
+                                        }
+                }
+                if root.settings-section == 2: Rectangle {
+                    height: root.settings-section == 2 ? permissions-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    permissions-settings := VerticalLayout {
+                    spacing: 14px;
+Text { text: "Autorisations du navigateur"; color: root.foreground; font-size: 22px; }
                     Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site."; color: root.muted; wrap: word-wrap; }
                     OptionSwitch { label: "Autoriser le microphone"; checked <=> root.allow-microphone; }
                     OptionSwitch { label: "Autoriser la caméra"; checked <=> root.allow-camera; }
@@ -912,7 +942,17 @@ export component BrowserWindow inherits Window {
                     if root.media-permissions-status != "": Text { text: root.media-permissions-status; color: root.accent; wrap: word-wrap; }
 
 
-                    Text { text: "Raccourci vers l'assistant"; color: root.foreground; font-size: 18px; font-weight: 600; }
+                                        Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
+                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
+                    }
+                }
+                if root.settings-section == 4: Rectangle {
+                    height: root.settings-section == 4 ? shortcuts-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    shortcuts-settings := VerticalLayout {
+                    spacing: 14px;
+Text { text: "Raccourci vers l'assistant"; color: root.foreground; font-size: 18px; font-weight: 600; }
                     OptionSwitch { label: "Ouvrir l'IA avec le texte sélectionné"; checked <=> root.ai-shortcut-enabled; }
                     HorizontalLayout {
                         spacing: 10px;
@@ -926,7 +966,15 @@ export component BrowserWindow inherits Window {
                     OptionSwitch { label: "Alt + ← / → : page précédente / suivante"; checked <=> root.alt-navigation; }
                     Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
                     Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
-                    Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
+                                        }
+                }
+                if root.settings-section == 3: Rectangle {
+                    height: root.settings-section == 3 ? appearance-settings.min-height : 0px;
+                    clip: true;
+                    vertical-stretch: 0;
+                    appearance-settings := VerticalLayout {
+                    spacing: 14px;
+Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
                     OptionSwitch { label: "Interface légère (moins d'effets et d'animations)"; checked <=> root.lightweight-ui; }
                     Text { text: "Thème de couleur"; color: root.foreground; font-weight: 600; }
                     HorizontalLayout {
@@ -959,13 +1007,12 @@ export component BrowserWindow inherits Window {
                         spacing: 10px;
                         Button { text: root.dark ? "Activer le thème clair" : "Activer le thème sombre"; clicked => { root.toggle-theme(); } }
                     }
-                    Text { text: "Navigateur"; color: root.foreground; font-size: 22px; }
-                    Button { text: "Définir SimulNavigator par défaut"; accessible-label: "Enregistrer SimulNavigator comme navigateur par défaut et ouvrir les paramètres Windows"; clicked => { root.set-default-browser(); } }
-                    if root.default-browser-status != "": Text { text: root.default-browser-status; color: root.accent; wrap: word-wrap; }
-                    }
+                    Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
+                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
+                                        }
                 }
-                if root.settings-section == 1: Rectangle {
-                    height: root.settings-section == 1 ? video-settings.min-height : 0px;
+                if root.settings-section == 5: Rectangle {
+                    height: root.settings-section == 5 ? video-settings.min-height : 0px;
                     clip: true;
                     vertical-stretch: 0;
                     video-settings := VerticalLayout {
@@ -977,8 +1024,8 @@ export component BrowserWindow inherits Window {
                     Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
                     }
                 }
-                if root.settings-section == 3: Rectangle {
-                    height: root.settings-section == 3 ? credential-settings.min-height : 0px;
+                if root.settings-section == 7: Rectangle {
+                    height: root.settings-section == 7 ? credential-settings.min-height : 0px;
                     clip: true;
                     vertical-stretch: 0;
                     credential-settings := VerticalLayout {
@@ -1039,8 +1086,8 @@ export component BrowserWindow inherits Window {
                     }
                 }
                 }
-                if root.settings-section == 2: Rectangle {
-                    height: root.settings-section == 2 ? ai-settings.min-height : 0px;
+                if root.settings-section == 6: Rectangle {
+                    height: root.settings-section == 6 ? ai-settings.min-height : 0px;
                     clip: true;
                     vertical-stretch: 0;
                     ai-settings := VerticalLayout {

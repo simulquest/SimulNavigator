@@ -257,6 +257,8 @@ try {
             Click "Moteur de recherche : $($item[0]) (changer)"
         }
     }
+    Click 'Settings'
+    Click 'Apparence'
     if (!$SkipKeyboard) {
         Click-Mouse 'Moteur de recherche : Google (changer)'
         Wait-Check 'Clic souris sur le moteur : Bing' { $null -ne (Find-Control 'Moteur de recherche : Bing (changer)') }

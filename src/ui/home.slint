@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Design, DesignButton as Button, DesignLineEdit as LineEdit, AmbientBackground, Glass } from "design.slint";
+import { Design, DesignButton as Button, DesignLineEdit as LineEdit, Glass } from "design.slint";
 
 export struct SiteRow { title: string, url: string, domain: string, date: string, initial: string, brand: int, tint: color }
 
@@ -117,7 +117,8 @@ export component HomePanel inherits Rectangle {
     private property <bool> editing;
     private property <string> new-name;
     private property <string> new-url;
-    AmbientBackground { }
+    // Pas de second AmbientBackground ici : celui de la fenêtre principale
+    // couvre déjà toute la surface et un doublon découpait les halos en carrés.
     scroll := ScrollView {
         width: parent.width; height: parent.height;
         viewport-width: self.visible-width;

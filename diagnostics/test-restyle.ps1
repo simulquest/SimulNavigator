@@ -142,6 +142,7 @@ try {
     Wait-Check 'Suppression persistante du raccourci' { (Get-Content $preferences -Raw -Encoding UTF8 | ConvertFrom-Json).shortcuts.Count -eq 6 }
     Click 'Settings'
     Wait-Check 'Réglages conservés' { $null -ne (Find-Control 'Intégration IA') }
+    Click 'Apparence'
     Wait-Check 'Option thème accessible après défilement des réglages' { if ($null -ne (Find-Control 'Activer le thème clair')) { return $true }; [RestyleTest]::ScrollDown($window); return $false }
     Click 'Activer le thème clair'
     Wait-Check 'Thème clair disponible' { $null -ne (Find-Control 'Activer le thème sombre') }
@@ -150,6 +151,7 @@ try {
     Start-Sleep -Milliseconds 500
     [RestyleTest]::Capture($window,(Join-Path $PSScriptRoot 'restyle-light.png'))
     Click 'Settings'
+    Click 'Apparence'
     Wait-Check 'Retour à l option thème' { if ($null -ne (Find-Control 'Activer le thème sombre')) { return $true }; [RestyleTest]::ScrollDown($window); return $false }
     Click 'Activer le thème sombre'
     Click 'Historique'

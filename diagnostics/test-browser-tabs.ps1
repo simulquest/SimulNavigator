@@ -232,11 +232,13 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
+        Click 'Autorisations'
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
             $prefs = Saved-Preferences
             $prefs.allow_microphone -and $prefs.allow_camera -and !$prefs.allow_display_capture
         }
+        Click 'Apparence'
         Click-Setting 'Océan'
         Wait-Check 'Palette Océan enregistrée' { (Saved-Preferences).theme_index -eq 2 }
         return

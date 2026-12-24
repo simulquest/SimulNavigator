@@ -3167,7 +3167,12 @@ impl Browser {
         let tab_id = self.active_tab_id();
         let state = tab_id.and_then(|id| self.media_states.borrow().get(&id).cloned());
         let dismissed = tab_id.is_some_and(|id| self.media_dismissed_tabs.borrow().contains(&id));
-        let visible = state.as_ref().is_some_and(|state| state.present)
+        let direct_media = tab_id
+            .map(|id| self.tab_state_snapshot(id).url)
+            .is_some_and(|url| media::is_media_url(&url));
+        let visible = state
+            .as_ref()
+            .is_some_and(|state| media::should_show(state, direct_media))
             && !dismissed
             && !self.fullscreen.get()
             && !ui.get_is_home()

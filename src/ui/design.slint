@@ -36,8 +36,24 @@ export global Design {
 export component AmbientBackground inherits Rectangle {
     background: Design.surface;
     clip: true;
-    if !Design.lightweight: Rectangle { background: @radial-gradient(circle, Design.halo-1.with-alpha(33%) 0%, transparent 100%); x: parent.width * 0.45; y: -parent.height * 0.5; width: parent.width; height: parent.height; }
-    if !Design.lightweight: Rectangle { background: @radial-gradient(circle, Design.halo-2.with-alpha(27%) 0%, transparent 100%); x: -parent.width * 0.45; y: parent.height * 0.5; width: parent.width; height: parent.height; }
+    // Grands carrés centrés sur les coins opposés : le dégradé radial atteint
+    // le transparent avant le bord de la fenêtre, ce qui donne un fondu continu
+    // sans couture carrée. Les couches sont plus grandes que la fenêtre et
+    // seule leur partie centrale teinte est visible.
+    if !Design.lightweight: Rectangle {
+        width: max(parent.width, parent.height) * 1.8;
+        height: self.width;
+        x: parent.width - self.width / 2;
+        y: -self.height / 2;
+        background: @radial-gradient(circle, Design.halo-1.with-alpha(30%) 0%, Design.halo-1.with-alpha(12%) 42%, transparent 72%);
+    }
+    if !Design.lightweight: Rectangle {
+        width: max(parent.width, parent.height) * 1.8;
+        height: self.width;
+        x: -self.width / 2;
+        y: parent.height - self.height / 2;
+        background: @radial-gradient(circle, Design.halo-2.with-alpha(24%) 0%, Design.halo-2.with-alpha(9%) 42%, transparent 72%);
+    }
 }
 
 // Verre liquide : dégradé translucide, ombre douce et liseré lumineux en haut.

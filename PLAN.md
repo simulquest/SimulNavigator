@@ -1,4 +1,10 @@
-# SimulNavigator 0.3.0 — Plan d’implémentation et validation
+# SimulNavigator 0.3.1 — Plan d’implémentation et validation
+
+## Correctifs 0.3.1
+
+- [x] **Mini lecteur sur les sites** : la barre ne s’affiche plus pour un élément video/audio seulement préchargé, caché ou jamais lu. Sur un site, elle apparaît quand le média est réellement en lecture (et reste ensuite disponible en pause). Les fichiers média ouverts directement conservent la barre dès le chargement.
+- [x] **Arrière-plan** : les halos sont désormais de grands dégradés radiaux centrés sur les coins, qui atteignent le transparent avant les bords (fondu continu, sans couture carrée) ; le second fond de l’accueil, qui découpait les halos, est supprimé.
+- [x] **Réglages découpés** : huit sections — Général, Bloqueur, Autorisations, Apparence, Raccourcis, Vidéos, Intégration IA, Mots de passe — au lieu de quatre ; « Général » ne contient plus que l’historique, la barre de navigation et le navigateur par défaut.
 
 ## Correctif « verre liquide » (theme-correctif/)
 
