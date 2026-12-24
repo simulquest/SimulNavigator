@@ -142,7 +142,7 @@ Diagnostics de l'interface actuelle, à exécuter successivement (profils isolé
 .\diagnostics\test-web-lifecycle.ps1
 ```
 
-Ces scripts utilisent l'accessibilité Windows. Pour tester le binaire distribué, ajouter `-ExecutablePath .\SimulNavigator.exe`. Le diagnostic Email ne se connecte à aucun vrai compte Google. `-Persistent` compte les requêtes lors du passage entre deux onglets. `-Media` utilise une mire vidéo locale de 15 s (`diagnostics/test-video.mp4`, générée avec `testsrc2` de FFmpeg) et un profil isolé.
+Ces scripts utilisent l'accessibilité Windows. Pour tester le binaire distribué, ajouter `-ExecutablePath .\SimulNavigator.exe`. Le diagnostic Email ne se connecte à aucun vrai compte Google. `-Persistent` compte les requêtes lors du passage entre deux onglets. `-Media` utilise une mire vidéo locale de 15 s (`diagnostics/test-video.mp4`, générée avec `testsrc2` de FFmpeg), un périphérique audio/vidéo simulé (`SIMUL_NAVIGATOR_FAKE_MEDIA_DEVICE`) pour vérifier le refus puis l'autorisation de `getUserMedia`, et un profil isolé.
 
 `test-web-lifecycle.ps1` observe les battements JavaScript d'un serveur local : création différée, suspension facultative après 10 secondes, reprise, minimisation, exclusions cadres/vidéo muette et persistance du mode léger.
 

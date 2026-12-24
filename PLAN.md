@@ -4,8 +4,9 @@
 
 - [x] **Micro et caméra réellement accessibles** : quand un accès est activé dans Settings, la réponse WebView2 passe de `Default` à `Allow` (avec `SavesInProfile(false)` pour que la désactivation reprenne effet) ; les autres permissions restent refusées.
 - [x] **Bouton de pliage des onglets près de Retour** : la capsule de navigation garde toujours le bouton `panel.svg` à côté de la flèche Retour, avec les libellés « Masquer les onglets (n) » / « Afficher les onglets (n) » ; en dehors du navigateur, il ouvre celui-ci avec la barre latérale.
-- [ ] Validation Windows 0.4.2 : tests unitaires, Clippy strict, build release, diagnostics interface dont `getUserMedia` refusé puis autorisé et pliage/dépliage de la barre des onglets.
-- [ ] Publier SimulNavigator.exe 0.4.2 (version stable la plus récente) et consigner le SHA-256 et les validations.
+- [x] [Validation Windows 0.4.2](https://github.com/simulquest/SimulNavigator/actions/runs/51625158369) : 130 tests unitaires Windows réussis, compilation native et 55 contrôles d’interface (onglets pliables/dépliables près de Retour, `getUserMedia` refusé par défaut puis autorisé après activation, préférences et navigation).
+- [x] Publier [SimulNavigator.exe 0.4.2](https://github.com/simulquest/SimulNavigator/releases/download/v0.4.2/SimulNavigator.exe) (version stable la plus récente) : SHA-256 `6d67806037f4d3a28257d1c0cc98670f19c27b0a6631cb8f8f3b6eab2109d11d`, identique au fichier local et au téléchargement.
+- [x] [Validation du téléchargement 0.4.2](https://github.com/simulquest/SimulNavigator/actions/runs/51626525821) : empreinte confirmée et 55 contrôles d’interface réussis sur l’exécutable publié.
 
 ## Barre de recherche unifiée (0.4.1)
 
