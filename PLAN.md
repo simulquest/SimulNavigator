@@ -7,6 +7,7 @@ Les cases cochées indiquent les travaux réalisés. Les contrôles manuels rest
 - [x] Reprendre l’interface Slint fournie : rendu Skia, barre de 48 px et panneau d’onglets de 248 px.
 - [x] Propager les six palettes, le mode clair/sombre et le mode léger aux fenêtres secondaires.
 - [x] Charger une palette `.json` ou `.theme` avec le sélecteur Windows, valider les couleurs et conserver le choix dans `preferences.json`. Voir [le format des thèmes](docs/themes.md) et [l’exemple](themes/exemple.json).
+- [x] Sélectionner Océan dans Settings sous Windows et vérifier l’enregistrement de cette palette.
 - [ ] Contrôle visuel : importer puis remplacer une palette, redémarrer, vérifier les fenêtres secondaires et retirer la palette.
 
 ## 1. Suggestions
@@ -14,6 +15,7 @@ Les cases cochées indiquent les travaux réalisés. Les contrôles manuels rest
 - [x] Ancrer la liste à l’origine cliente Win32 (`ClientToScreen`), sous le champ et la barre d’outils, avec une marge de 4 px logiques.
 - [x] Borner la largeur, recalculer la position après déplacement ou redimensionnement et masquer la liste à la perte du contexte de saisie.
 - [x] Tester les calculs de géométrie à différentes échelles dans `src/main.rs`.
+- [x] Sous Windows, cliquer dans la barre, saisir une lettre et mesurer les limites de la fenêtre de suggestions pour vérifier qu’elle commence sous le champ et couvre sa largeur.
 - [ ] Contrôle visuel : déplacer la fenêtre entre deux écrans à 125 % et 150 %, poursuivre la saisie et choisir une suggestion.
 
 ## 2. Autorisations
@@ -21,6 +23,7 @@ Les cases cochées indiquent les travaux réalisés. Les contrôles manuels rest
 - [x] Refuser les nouvelles demandes de micro et caméra par défaut. Le bouton de Settings active les deux et enregistre ce choix. Les interrupteurs permettent de les gérer séparément.
 - [x] Pour un accès activé, laisser WebView2 gérer le consentement par site (`Default`). Fournir des raccourcis vers la confidentialité Windows et un réglage indépendant de partage d’écran (`ScreenCaptureStarting` sur les runtimes compatibles).
 - [x] Tester les décisions et la sérialisation des préférences.
+- [x] Activer le bouton dans Settings sous Windows et vérifier que les préférences enregistrées autorisent le micro et la caméra et laissent le partage d’écran désactivé.
 - [ ] Essayer `getUserMedia` avec des périphériques réels, avant et après activation, puis avec l’accès refusé par Windows. Fermer la page pour arrêter un flux existant.
 
 ## 3. Onglets persistants
@@ -35,18 +38,21 @@ Les cases cochées indiquent les travaux réalisés. Les contrôles manuels rest
 - [x] Détecter les URL locales et les éléments HTML5 du document principal. Échanger des états bornés via `SIMULMEDIA:` et des commandes prédéfinies.
 - [x] Réserver 64 px sous la page pour la lecture/pause, la position, le volume, le mode muet, la vitesse, le plein écran et le masquage.
 - [x] Tester les extensions, les messages et les commandes dans `src/media.rs`.
+- [x] Vérifier sur un fichier local `Vidéo locale.mp4` : titre, affichage des commandes, vitesse 1,25×, sourdine, lecture, pause et fermeture du mini lecteur. Vérifier au retour que l’onglet précédent est rechargé lorsque la persistance est désactivée.
 - [ ] Contrôle manuel : déplacer les curseurs de position et de volume pendant la lecture, essayer le plein écran et F11, puis une vidéo HTML5 en ligne.
 
 ## 5. Aperçus au survol
 
 - [x] Utiliser `CapturePreview` après le chargement et au survol. Réduire les PNG en mémoire à 300 × 150 maximum et conserver au plus une miniature par onglet.
 - [x] Afficher le titre et l’adresse dans `TabPreviewWindow` à droite du panneau, avec une indication lorsque la capture manque. Ignorer les captures périmées et vider le cache à la fermeture de l’onglet.
+- [x] Vérifier sous Windows la présence d’une image à droite de la ligne, le maintien de la fenêtre pendant le survol et sa fermeture à la sortie du pointeur.
 - [ ] Contrôle visuel : comparer les aperçus après navigation, changement rapide d’onglet et fermeture, avec et sans persistance.
 
 ## 6. Validation et distribution Windows x64
 
 - [x] `cargo fmt --check`, `git diff --check`, Clippy sur toutes les cibles Windows avec `-D warnings`.
-- [x] [Validation Windows](https://github.com/simulquest/SimulNavigator/actions/runs/51430851406) : 124 tests unitaires réussis, compilation et 13 contrôles d’interface sur les onglets persistants.
+- [x] [Validation Windows 0.2.2](https://github.com/simulquest/SimulNavigator/actions/runs/51476212032) : 124 tests unitaires réussis, compilation native et deux scénarios d’interface sur profil isolé.
 - [x] `cargo xwin build --locked --release --target x86_64-pc-windows-msvc -j 4` avec `Cargo.lock`, Slint et Skia. Vérifier le format PE32+ GUI x86-64 et copier `SimulNavigator.exe` à la racine du projet.
 - [x] Pousser les sources et la documentation sur `origin/main` en excluant `target/`, la copie de référence `SimulNavigator-themes/` et les binaires de Git.
-- [ ] Publier `SimulNavigator.exe` sur GitHub Releases, comparer le SHA-256 du téléchargement au fichier local et exécuter le diagnostic Windows sur cette copie.
+- [x] Publier [SimulNavigator.exe 0.2.2](https://github.com/simulquest/SimulNavigator/releases/download/v0.2.2/SimulNavigator.exe) et comparer le SHA-256 à celui du fichier local : `93b8546a2f2b9975844ca54d476b80697468a205e5cfded8b408bfc4d9a33c16`.
+- [x] [Validation du téléchargement sous Windows](https://github.com/simulquest/SimulNavigator/actions/runs/51476212022) : empreinte confirmée et 40 contrôles réussis, dont 18 avec `-Persistent` et 22 avec `-Media` (étapes de démarrage communes).
