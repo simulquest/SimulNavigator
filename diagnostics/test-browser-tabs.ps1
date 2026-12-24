@@ -237,7 +237,7 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
-        Wait-Check 'Barre d’adresse remplacée par la recherche de paramètres' {
+        Wait-Check "Barre d'adresse remplacée par la recherche de paramètres" {
             $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
         }
         Click 'Autorisations'
