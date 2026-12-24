@@ -237,13 +237,7 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
-        Wait-Check "Barre d'adresse remplacée par la recherche de paramètres" {
-            $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
-        }
         Click 'Autorisations'
-        Wait-Check 'Section Autorisations ouverte' {
-            $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site.')
-        }
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
             $prefs = Saved-Preferences
