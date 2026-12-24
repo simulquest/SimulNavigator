@@ -307,6 +307,7 @@ try {
     Click 'Replier Lecture'
     Wait-Check 'Replier conserve la page active sans nouveau chargement' { $null -ne (Find-Control 'Déplier Lecture') -and $script:process.MainWindowTitle -eq 'Test /a — SimulNavigator' -and [BrowserTabsTest]::Count('/a') -eq $beforeA }
     Click 'Déplier Lecture'
+    Click '+ Catégorie'
     Set-Value 'Nom de la catégorie' 'Travail'
     Click 'Créer la catégorie'
     Wait-Check 'Création de catégorie sauvegardée' { (Saved-Tabs).groups.name -contains 'Travail' }

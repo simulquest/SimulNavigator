@@ -15,7 +15,7 @@
 - **Périmètre à modifier pour un restyle** : en priorité `src/ui/design.slint`, `src/ui/browser.slint`, `src/ui/home.slint`, `src/ui/tabs.slint`, `src/ui/assistant.slint`, `src/ui/find.slint`, `src/ui/credentials.slint`, `src/ui/email.slint`, `src/ui/icons/*.svg`.
 - **À ne jamais renommer ni supprimer** : composants exportés, globales exportées, structures exportées, propriétés, callbacks, fonctions publiques et champs de structures (le Rust s’y raccorde par nom, en kebab-case → snake_case). Voir §7 pour le contrat complet.
 - **Contraintes structurantes** :
-  1. La page web est une **fenêtre native WebView2 superposée** par le Rust sous la barre d’outils (`TOOLBAR_HEIGHT = 48.0` dans `src/main.rs`) et à droite du panneau d’onglets (`sidebar-width`). On ne peut pas dessiner d’overlay Slint par-dessus la page web : le mini lecteur réserve donc 64 px sous la WebView, et l’aperçu d’onglet est une fenêtre séparée.
+  1. La page web est une **fenêtre native WebView2 superposée** par le Rust sous la barre d’outils (`TOOLBAR_HEIGHT = 76.0` dans `src/main.rs`) et à droite du panneau d’onglets (`sidebar-width`). On ne peut pas dessiner d’overlay Slint par-dessus la page web : le mini lecteur réserve donc 64 px sous la WebView, et l’aperçu d’onglet est une fenêtre séparée.
   2. Les fenêtres Suggestions, Aperçu d’onglet, Assistant IA, Recherche dans la page et Identifiants sont des **fenêtres Slint séparées**, pas des panneaux.
   3. Chaque fenêtre doit garder les globales `Design` et `Palette` (le Rust règle `Design.lightweight` et `Palette.color-scheme` sur chacune).
   4. Le mode `lightweight` (Interface légère) doit désactiver animations, transparences et halos.
@@ -70,14 +70,14 @@ SimulNavigator est un navigateur de bureau Windows :
 ┌──────────────────────────────────────────────────────────────────────┐
 │ BrowserWindow (Slint, 1100×760 par défaut, min 640×420, Segoe UI 13)│
 │                                                                      │
-│  toolbar (48 px si visible, sinon 0)                                 │
+│  toolbar (76 px si visible, sinon 0 : marge 16, capsule 44, marge 16)                                 │
 │  ┌ ligne unique (y=6, h=36) ──────────────────────────────────────┐  │
 │  │ Onglets ← → ↻ ⌂ │ [ G/B adresse … ★ ] │ MD │ clé │ vues       │  │
 │  └────────────────────────────────────────────────────────────────┘  │
 │  barre de chargement 2 px en bas si loading                        │
 ├───────────────┬──────────────────────────────────────────────────────┤
 │ BrowserTab    │  Zone de contenu (y = toolbar-height)                │
-│ Panel (248px) │  selon active-tab :                                  │
+│ Panel (zone 248 px, verre 216 px) │  selon active-tab :                                  │
 │ visible si    │   0 + is-home  → HomePanel (Slint)                   │
 │ active-tab=0  │   0 + page     → WebView2 native (recouvre Slint)    │
 │ et tabs-      │   1             → panneau Historique                 │
@@ -328,7 +328,7 @@ La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.w
 
 **Bas de barre** : si `loading`, `Rectangle` 2 px de haut, pleine largeur, couleur `accent`.
 
-> **Hauteur de barre** : maintenir `toolbar-height` (48 px) et `TOOLBAR_HEIGHT` (48.0) synchronisés pour éviter un décalage de la WebView.
+> **Hauteur de barre** : maintenir `toolbar-height` (76 px) et `TOOLBAR_HEIGHT` (76.0) synchronisés pour éviter un décalage de la WebView.
 
 ### 3.6 Panneaux et zones conditionnelles
 
@@ -558,7 +558,7 @@ Callbacks : `import-config`, `connect`, `cancel-connect`, `remove-account`, `cho
 
 1. **`text <=> root.champ`** sur les champs `in-out` (`address`, `history-filter`, `download-directory`, `credential-*`, `ai-*`, `EmailService.*`, `query`, etc.).
 2. **Handlers `changed`** : `changed tabs-visible → tabs-layout-changed`, `changed lightweight-ui → visual-options-changed`, `changed ai-transcript/ai-status/ai-busy → ai-view-changed`, `changed credential-filter → filter-credentials`, `changed history-filter → filter-history`, `changed settings-section → clear-credential-editor`.
-3. **Sorties de mise en page** : `toolbar-height` (48 px ou 0), `sidebar-width` (248 px ou 0), `media-visible`, `address-left/top/width/height`, `address-focused`. Vérifier les constantes `TOOLBAR_HEIGHT` et `MEDIA_BAR_HEIGHT` en cas de modification.
+3. **Sorties de mise en page** : `toolbar-height` (76 px ou 0), `sidebar-width` (248 px ou 0), `media-visible`, `address-left/top/width/height`, `address-focused`. Vérifier les constantes `TOOLBAR_HEIGHT` et `MEDIA_BAR_HEIGHT` en cas de modification.
 4. **WebView2 native** : pas d’élément Slint dessiné par-dessus la zone de contenu quand l’onglet 0 affiche un site ; pas de menus déroulants/popups Slint au-dessus de la WebView ; les dialogues superposés (ex. ajout de raccourci) ne sont autorisés que dans `HomePanel`.
 5. **Fenêtres secondaires** : garder 4 `Window` séparées et `no-frame` pour les suggestions ; ne pas les fusionner en panneaux.
 6. **Mode léger** : `Design.lightweight` désactive halos (`AmbientBackground`), transparences (`panel` opaque), animations (`0ms`). Toute nouvelle animation/dégradé doit être conditionné à `!Design.lightweight`.

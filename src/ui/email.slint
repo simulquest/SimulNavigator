@@ -1,5 +1,5 @@
-import { ComboBox, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
-import { Design, DesignButton as Button } from "design.slint";
+import { ComboBox, TextEdit, ScrollView } from "std-widgets.slint";
+import { Design, DesignButton as Button, DesignLineEdit as LineEdit, Glass } from "design.slint";
 
 export struct EmailLabelRow { id: string, name: string, applied: bool }
 export struct EmailMessageRow { id: string, subject: string, from: string, date: string, snippet: string, unread: bool }
@@ -69,16 +69,15 @@ component EmailMessageList inherits Rectangle {
         Text { text: EmailService.folder == "INBOX" ? "Boîte de réception" : EmailService.folder == "SENT" ? "Envoyés" : EmailService.folder == "DRAFT" ? "Brouillons" : EmailService.folder == "TRASH" ? "Corbeille" : EmailService.folder == "ARCHIVE" ? "Archives" : "Messages"; color: Design.foreground; font-weight: 600; }
         HorizontalLayout {
             spacing: 8px;
-            LineEdit { text <=> EmailService.query; placeholder-text: "Recherche Gmail : from:, subject:, has:attachment…"; accessible-label: "Recherche Email"; enabled: root.ready; accepted => { EmailService.refresh(); } }
+            LineEdit { text <=> EmailService.query; placeholder-text: "Recherche Gmail : from:, subject:, has:attachment…"; label: "Recherche Email"; enabled: root.ready; accepted => { EmailService.refresh(); } }
             Button { text: "Rechercher / Actualiser"; enabled: root.ready; clicked => { EmailService.refresh(); } }
         }
         if EmailService.messages.length == 0: Text { text: EmailService.busy ? "Chargement…" : "Aucun message chargé ou correspondant à la recherche."; color: Design.foreground; wrap: word-wrap; }
         ScrollView {
             VerticalLayout {
                 spacing: 6px;
-                for message in EmailService.messages: Rectangle {
-                    height: 95px; background: Design.panel; border-radius: 14px;
-                    border-width: 1px; border-color: Design.border;
+                for message in EmailService.messages: Glass {
+                    height: 95px; border-radius: 20px;
                     HorizontalLayout {
                         padding: 10px; spacing: 8px;
                         VerticalLayout {
@@ -153,10 +152,9 @@ component EmailMailbox inherits Rectangle {
     private property <bool> ready: !EmailService.busy && EmailService.account != "";
     HorizontalLayout {
         spacing: 12px;
-        Rectangle {
+        Glass {
             width: 180px; horizontal-stretch: 0;
-            background: Design.panel; border-radius: 14px;
-            border-width: 1px; border-color: Design.border;
+            border-radius: 22px;
             ScrollView {
                 width: parent.width; height: parent.height;
                 VerticalLayout {
@@ -201,7 +199,7 @@ component EmailMailbox inherits Rectangle {
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 8px;
-                        LineEdit { text <=> EmailService.label-name; placeholder-text: "Nom du libellé"; accessible-label: "Nom du libellé Email"; enabled: root.ready; }
+                        LineEdit { text <=> EmailService.label-name; placeholder-text: "Nom du libellé"; label: "Nom du libellé Email"; enabled: root.ready; }
                         Button { text: "Créer un libellé"; enabled: root.ready; clicked => { EmailService.label-action(0, ""); } }
                         Button { text: "Fermer les libellés"; clicked => { root.manage-labels = false; } }
                     }
@@ -238,11 +236,11 @@ component EmailAddressFields inherits Rectangle {
     in-out property <int> confirmation;
     VerticalLayout {
         spacing: 8px;
-        LineEdit { text <=> EmailService.to; placeholder-text: "À : adresses séparées par des virgules"; accessible-label: "Destinataires Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+        LineEdit { text <=> EmailService.to; placeholder-text: "À : adresses séparées par des virgules"; label: "Destinataires Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
         HorizontalLayout {
             spacing: 8px;
-            LineEdit { text <=> EmailService.cc; placeholder-text: "Cc"; accessible-label: "Copie Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
-            LineEdit { text <=> EmailService.bcc; placeholder-text: "Cci"; accessible-label: "Copie cachée Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+            LineEdit { text <=> EmailService.cc; placeholder-text: "Cc"; label: "Copie Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+            LineEdit { text <=> EmailService.bcc; placeholder-text: "Cci"; label: "Copie cachée Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
         }
     }
 }
@@ -253,7 +251,7 @@ component EmailComposer inherits Rectangle {
         spacing: 8px;
         Text { text: "Expéditeur : " + EmailService.account + (EmailService.dirty ? " · Modifications non sauvegardées" : " · Brouillon sauvegardé"); color: Design.foreground; wrap: word-wrap; }
         EmailAddressFields { confirmation <=> root.confirmation; vertical-stretch: 0; }
-        LineEdit { text <=> EmailService.subject; placeholder-text: "Objet"; accessible-label: "Objet Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
+        LineEdit { text <=> EmailService.subject; placeholder-text: "Objet"; label: "Objet Email"; enabled: !EmailService.busy; edited => { EmailService.dirty = true; root.confirmation = 0; } }
         TextEdit { text <=> EmailService.body; accessible-label: "Message Email"; enabled: !EmailService.busy; wrap: word-wrap; edited => { EmailService.dirty = true; root.confirmation = 0; } }
         ScrollView {
             max-height: 100px;
@@ -297,7 +295,7 @@ export component EmailPanel inherits Rectangle {
         padding: 24px; spacing: 12px;
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "Email · Gmail"; color: Design.foreground; font-size: 23px; font-weight: 600; }
+            Text { text: "Email · Gmail"; color: Design.foreground; font-size: 34px; font-weight: 200; }
             Rectangle { horizontal-stretch: 1; }
             Button { text: "Configurer Google…"; enabled: EmailService.available && !EmailService.busy && !EmailService.composing; clicked => { EmailService.import-config(); } }
             Button { text: "Connecter Google"; enabled: EmailService.available && EmailService.configured && !EmailService.busy && !EmailService.composing; clicked => { EmailService.connect(); } }

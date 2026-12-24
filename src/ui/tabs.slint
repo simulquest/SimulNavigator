@@ -1,5 +1,5 @@
-import { LineEdit, ListView } from "std-widgets.slint";
-import { Design, DesignButton as Button } from "design.slint";
+import { ListView } from "std-widgets.slint";
+import { Design, DesignButton as Button, DesignLineEdit as LineEdit, Glass } from "design.slint";
 
 export struct TabTreeRow { id: int, title: string, category: bool, collapsed: bool, count: int, selected: bool }
 
@@ -7,6 +7,7 @@ export component BrowserTabPanel inherits Rectangle {
     in property <[TabTreeRow]> rows;
     in property <string> active-name;
     in property <string> status;
+    in property <int> tab-count: 0;
     in property <color> surface;
     in property <color> foreground;
     in property <color> muted;
@@ -24,28 +25,33 @@ export component BrowserTabPanel inherits Rectangle {
     callback save-group(int, string);
     callback delete-group(int);
     callback move-to-group(int);
+    callback toggle-panels;
     private property <string> new-address;
     private property <string> group-name;
     private property <int> editing-group: 0;
-    Rectangle {
-        x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
-        border-radius: 26px; drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Design.shadow; border-width: 1px; border-color: root.border;
-        background: root.surface;
+    private property <bool> show-category-form: false;
+    // Panneau « verre » de 216 px de large (16 px de marge de chaque côté dans
+    // la zone de 248 px réservée par la fenêtre principale).
+    Glass {
+        x: 16px; y: 0px; width: 216px; height: parent.height - 16px;
+        border-radius: 28px;
     }
     VerticalLayout {
+        x: 16px; width: 216px;
         padding: 18px;
-        spacing: 10px;
+        spacing: 12px;
         HorizontalLayout {
-            Text { text: "Onglets"; color: root.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-            Button { text: "+"; accessible-label: "Nouvel onglet (Ctrl+T)"; clicked => { root.new-tab(); } }
+            spacing: 8px;
+            Button { text: "Onglets (" + root.tab-count + ")"; clicked => { root.toggle-panels(); } }
+            Button { width: 28px; text: "+"; accessible-label: "Nouvel onglet (Ctrl+T)"; clicked => { root.new-tab(); } }
         }
         ListView {
             vertical-stretch: 1;
             viewport-width: self.visible-width;
                 for row in root.rows: Rectangle {
-                    height: row.category ? 64px : 34px;
-                    border-radius: 10px;
-                    background: row.selected ? root.accent.with-alpha(18%) : transparent;
+                    height: row.category ? 64px : 38px;
+                    border-radius: 14px;
+                    background: transparent;
                     if row.category: VerticalLayout {
                         spacing: 0px;
                         Rectangle {
@@ -55,14 +61,16 @@ export component BrowserTabPanel inherits Rectangle {
                             accessible-action-default => { root.toggle-group(row.id); }
                             forward-focus: category-keys;
                             Image { x: 7px; y: 8px; width: 16px; height: 16px; source: @image-url("icons/folder.svg"); colorize: root.accent; }
-                            Text { x: 30px; width: parent.width - 36px; height: parent.height; text: (row.collapsed ? "▸ " : "▾ ") + row.title + " (" + row.count + ")"; color: root.foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                            Text { x: 30px; width: parent.width - 36px; height: parent.height; text: (row.collapsed ? "› " : "") + row.title + " (" + row.count + ")"; color: root.foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
                             category-keys := FocusScope { key-pressed(event) => { if event.text == "\n" || event.text == " " { root.toggle-group(row.id); return accept; } return reject; } }
-                            TouchArea { mouse-cursor: pointer; clicked => { category-keys.focus(); root.toggle-group(row.id); } }
+                            cat-touch := TouchArea { mouse-cursor: pointer; clicked => { category-keys.focus(); root.toggle-group(row.id); } }
                         }
                         HorizontalLayout {
                             spacing: 3px;
+                            alignment: start;
+                            opacity: cat-touch.has-hover || category-keys.has-focus ? 1 : 0.35;
                             Button { text: "Ranger ici"; accessible-label: "Ranger l'onglet actif dans " + row.title; enabled: root.active-name != ""; clicked => { root.move-to-group(row.id); } }
-                            if row.id != 0: Button { text: "✎"; accessible-label: "Renommer " + row.title; clicked => { root.editing-group = row.id; root.group-name = row.title; } }
+                            if row.id != 0: Button { text: "✎"; accessible-label: "Renommer " + row.title; clicked => { root.editing-group = row.id; root.group-name = row.title; root.show-category-form = true; } }
                             if row.id != 0: Button { text: "×"; accessible-label: "Supprimer la catégorie " + row.title; clicked => { root.delete-group(row.id); if root.editing-group == row.id { root.editing-group = 0; root.group-name = ""; } } }
                         }
                     }
@@ -71,8 +79,8 @@ export component BrowserTabPanel inherits Rectangle {
                         y: 0px;
                         width: parent.width - 32px;
                         height: parent.height;
-                        background: tab-touch.has-hover || tab-keys.has-focus ? root.hover : transparent;
-                        border-radius: 16px;
+                        background: row.selected ? root.foreground.with-alpha(14%) : tab-touch.has-hover || tab-keys.has-focus ? root.foreground.with-alpha(8%) : transparent;
+                        border-radius: 14px;
                         animate background { duration: Design.lightweight ? 0ms : 150ms; }
                         border-width: tab-keys.has-focus ? 1px : 0px;
                         border-color: root.accent;
@@ -80,7 +88,7 @@ export component BrowserTabPanel inherits Rectangle {
                         accessible-label: "Ouvrir l'onglet " + row.title;
                         accessible-action-default => { root.activate-tab(row.id); }
                         forward-focus: tab-keys;
-                        Text { x: 8px; width: parent.width - 14px; height: parent.height; text: (row.selected ? "● " : "") + row.title; color: row.selected ? root.accent : root.foreground; vertical-alignment: center; overflow: elide; }
+                        Text { x: 12px; width: parent.width - 14px; height: parent.height; text: (row.selected ? "● " : "") + row.title; color: row.selected ? root.accent : root.foreground; vertical-alignment: center; overflow: elide; }
                         tab-keys := FocusScope { key-pressed(event) => { if event.text == "\n" || event.text == " " { root.activate-tab(row.id); return accept; } return reject; } }
                         tab-touch := TouchArea {
                             mouse-cursor: pointer;
@@ -94,24 +102,28 @@ export component BrowserTabPanel inherits Rectangle {
                             clicked => { tab-keys.focus(); root.activate-tab(row.id); }
                         }
                     }
-                    if !row.category: Button { x: parent.width - 30px; width: 30px; height: parent.height; text: "×"; accessible-label: "Fermer l'onglet " + row.title; clicked => { root.close-tab(row.id); } }
+                    if !row.category: Button { x: parent.width - 28px; y: (parent.height - self.height) / 2; width: 24px; height: 24px; text: "×"; accessible-label: "Fermer l'onglet " + row.title; clicked => { root.close-tab(row.id); } }
                 }
         }
-        LineEdit { text <=> root.new-address; placeholder-text: "Adresse ou recherche…"; accessible-label: "Adresse du nouvel onglet"; }
+        LineEdit { text <=> root.new-address; placeholder-text: "Adresse ou recherche…"; label: "Adresse du nouvel onglet"; }
         Button {
             text: "Ajouter sans charger";
             enabled: root.new-address != "";
             clicked => { root.add-tab(root.new-address); root.new-address = ""; }
         }
-        HorizontalLayout {
+        Button {
+            text: root.show-category-form ? "Masquer les formulaires" : "+ Catégorie";
+            clicked => { root.show-category-form = !root.show-category-form; if !root.show-category-form { root.editing-group = 0; root.group-name = ""; } }
+        }
+        if root.show-category-form || root.editing-group != 0: HorizontalLayout {
             spacing: 4px;
-            LineEdit { text <=> root.group-name; placeholder-text: "Nom de catégorie…"; accessible-label: "Nom de la catégorie"; }
+            LineEdit { text <=> root.group-name; placeholder-text: "Nom de catégorie…"; label: "Nom de la catégorie"; }
             Button { text: root.editing-group == 0 ? "+" : "✓"; accessible-label: root.editing-group == 0 ? "Créer la catégorie" : "Renommer la catégorie";
                 enabled: root.group-name != "";
-                clicked => { root.save-group(root.editing-group, root.group-name); root.editing-group = 0; root.group-name = ""; }
+                clicked => { root.save-group(root.editing-group, root.group-name); root.editing-group = 0; root.group-name = ""; root.show-category-form = false; }
             }
         }
-        if root.editing-group != 0: Button { text: "Annuler le renommage"; clicked => { root.editing-group = 0; root.group-name = ""; } }
+        if root.editing-group != 0: Button { text: "Annuler le renommage"; clicked => { root.editing-group = 0; root.group-name = ""; root.show-category-form = false; } }
         if root.active-name != "": Text { text: "Actif : " + root.active-name; color: root.muted; overflow: elide; }
         if root.status != "": Text { text: root.status; color: root.muted; wrap: word-wrap; font-size: 11px; }
 

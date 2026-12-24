@@ -40,21 +40,42 @@ export component AmbientBackground inherits Rectangle {
     if !Design.lightweight: Rectangle { background: @radial-gradient(circle, Design.halo-2.with-alpha(27%) 0%, transparent 100%); x: -parent.width * 0.45; y: parent.height * 0.5; width: parent.width; height: parent.height; }
 }
 
+// Verre liquide : dégradé translucide, ombre douce et liseré lumineux en haut.
+// Aucun flou d'arrière-plan n'est utilisé (WebView2 recouvre Slint de toute façon).
+// En mode « Interface légère », le verre devient un panneau plein sans ombre ni liseré.
+export component Glass inherits Rectangle {
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: Design.foreground.with-alpha(14%);
+    background: Design.lightweight ? Design.panel :
+        @linear-gradient(145deg, Design.foreground.with-alpha(11%) 0%, Design.foreground.with-alpha(3%) 100%);
+    drop-shadow-blur: Design.lightweight ? 0px : 30px;
+    drop-shadow-offset-y: Design.lightweight ? 0px : 14px;
+    drop-shadow-color: Design.shadow;
+    // liseré lumineux en haut
+    Rectangle {
+        x: root.border-radius; y: 1px;
+        width: max(0px, parent.width - 2 * root.border-radius); height: 1px;
+        background: Design.foreground.with-alpha(Design.lightweight ? 0% : 20%);
+    }
+    @children
+}
+
 // Bouton commun, sans changer les noms/actions exposés à l'accessibilité.
 export component DesignButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> primary: false;
     callback clicked;
-    min-width: max(32px, label.preferred-width + 24px);
-    min-height: 32px;
-    preferred-height: 32px;
+    min-width: max(24px, label.preferred-width + 20px);
+    min-height: 24px;
+    preferred-height: 30px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    border-radius: self.height / 2;
-    border-width: 1px;
+    border-radius: min(self.height / 2, 15px);
+    border-width: root.primary || keys.has-focus ? 1px : 0px;
     border-color: keys.has-focus ? Design.accent : Design.border;
-    background: root.primary ? (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%)) : touch.has-hover || keys.has-focus ? Design.hover : Design.field;
+    background: root.primary ? (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%)) : touch.has-hover || keys.has-focus ? Design.hover : Design.foreground.with-alpha(6%);
     animate background { duration: Design.lightweight ? 0ms : 150ms; }
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: button;
@@ -77,5 +98,43 @@ export component DesignButton inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled; mouse-cursor: pointer;
         clicked => { keys.focus(); root.clicked(); }
+    }
+}
+
+// Champ de saisie translucide, même contrat d'accessibilité que LineEdit.
+export component DesignLineEdit inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder-text;
+    in property <string> label: root.placeholder-text;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <InputType> input-type: InputType.text;
+    callback edited;
+    callback accepted;
+    height: 34px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: input.has-focus ? Design.accent : Design.border;
+    background: Design.foreground.with-alpha(5%);
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: root.text;
+    accessible-action-set-value(value) => { if root.enabled { root.text = value; } }
+    public function select-all() { input.select-all(); }
+    forward-focus: input;
+    if input.text == "": Text { x: 12px; width: parent.width - 24px; height: parent.height; text: root.placeholder-text; color: Design.muted; vertical-alignment: center; overflow: elide; accessible-role: none; }
+    input := TextInput {
+        x: 12px; width: parent.width - 24px; height: parent.height;
+        input-type: root.input-type;
+        read-only: root.read-only;
+        enabled: root.enabled;
+        color: Design.foreground; vertical-alignment: center; single-line: true;
+        selection-background-color: Design.accent;
+        selection-foreground-color: Design.surface;
+        accessible-role: none;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
     }
 }

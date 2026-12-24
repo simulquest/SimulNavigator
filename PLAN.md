@@ -1,4 +1,15 @@
-# SimulNavigator 0.2.2 — Plan d’implémentation et validation
+# SimulNavigator 0.3.0 — Plan d’implémentation et validation
+
+## Correctif « verre liquide » (theme-correctif/)
+
+- [x] **Fond et verre** : composant `Glass` (dégradé translucide, liseré supérieur, ombre douce) dans `design.slint`, halos haut-droit/bas-gauche conservés, mode léger plein sans ombre ni liseré.
+- [x] **Barre** : trois capsules de verre de 44 px séparées de 10 px avec marges de 16 px (hauteur totale 76 px synchronisée avec `TOOLBAR_HEIGHT`) ; boutons d’icône 30 × 30. Le bouton « Onglets (n) » est en tête du panneau quand il est ouvert et reste dans la capsule de navigation quand il est fermé.
+- [x] **Onglets** : panneau de verre de 216 px (zone réservée 248 px), lignes de 38 px, onglet actif en carte claire, « × » compact, actions de catégorie renforcées au survol/focus, formulaire de catégorie replié derrière « + Catégorie ».
+- [x] **Accueil** : colonne centrée, salutation 46 px en graisse 200, tuiles de raccourcis 64 × 64 (rayon 22, espace 30, libellé dessous), liste récente de 520 px en cartes de rayon 20 espacées de 12 px, dialogue d’ajout et défilement conservés.
+- [x] **Historique et téléchargements** : colonne centrée de 760 px, titres 34 px en graisse 200, cartes de verre de rayon 20, barre de progression de 4 px en dégradé.
+- [x] **Réglages** : colonne centrée de 760 px, sections en capsules, chaque option dans une carte translucide avec interrupteur à droite ; sélecteur de thème et thème personnalisé conservés.
+- [x] **Finitions** : email, assistant, recherche dans la page et identifiants habillés avec les mêmes composants de verre ; aperçus d’onglets et suggestions arrondis.
+- [ ] Contrôle visuel manuel à 640 × 420, en thème clair et au clavier (voir §6).
 
 Les cases cochées indiquent les travaux réalisés. Les contrôles manuels restant à effectuer sont distingués des tests automatisés.
 

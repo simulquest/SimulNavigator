@@ -1,5 +1,5 @@
-import { Switch, LineEdit, ScrollView, ListView, Palette, TextEdit, Slider } from "std-widgets.slint";
-import { Design, DesignButton as Button, AmbientBackground } from "design.slint";
+import { LineEdit, ScrollView, ListView, Palette, TextEdit, Slider } from "std-widgets.slint";
+import { Design, DesignButton as Button, AmbientBackground, Glass } from "design.slint";
 export { Design }
 import { HomePanel, SiteRow } from "home.slint";
 export { SiteRow }
@@ -33,12 +33,12 @@ export component TabPreviewWindow inherits Window {
     in property <string> preview-url: "";
     in property <bool> preview-available: false;
     Rectangle {
-        border-radius: 18px;
+        border-radius: 22px;
         border-width: 1px;
-        border-color: Design.border;
-        background: Design.surface;
-        drop-shadow-blur: 18px;
-        drop-shadow-offset-y: 6px;
+        border-color: Design.foreground.with-alpha(14%);
+        background: Design.lightweight ? Design.panel : @linear-gradient(145deg, Design.surface.brighter(112%).with-alpha(97%) 0%, Design.surface.with-alpha(94%) 100%);
+        drop-shadow-blur: Design.lightweight ? 0px : 30px;
+        drop-shadow-offset-y: Design.lightweight ? 0px : 14px;
         drop-shadow-color: Design.shadow;
         clip: true;
         VerticalLayout {
@@ -85,6 +85,12 @@ export component SuggestionsWindow inherits Window {
     callback choose(string);
     callback dismiss;
     public function focus-list() { list-focus.focus(); }
+    Rectangle {
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Design.foreground.with-alpha(14%);
+        background: Design.lightweight ? Design.panel : Design.surface.brighter(108%);
+        clip: true;
     VerticalLayout {
         padding: 4px;
         spacing: 0px;
@@ -95,8 +101,8 @@ export component SuggestionsWindow inherits Window {
             }
             ListView {
                 for row in root.rows: Rectangle {
-                    height: 28px;
-                    border-radius: 6px;
+                    height: 32px;
+                    border-radius: 12px;
                     background: touch.has-hover ? Design.hover : transparent;
                     touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(row.url); } }
                     HorizontalLayout {
@@ -110,6 +116,7 @@ export component SuggestionsWindow inherits Window {
             }
         }
     }
+    }
 }
 
 component NavButton inherits Rectangle {
@@ -122,9 +129,9 @@ component NavButton inherits Rectangle {
     in property <bool> selected;
     in property <bool> badge;
     callback clicked;
-    width: 34px;
-    height: 36px;
-    border-radius: 18px;
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
     Rectangle {
         property <bool> actif: touch.has-hover || keys.has-focus || root.selected;
         property <length> marge: touch.pressed ? 4px : self.actif ? 1px : 6px;
@@ -135,7 +142,7 @@ component NavButton inherits Rectangle {
         drop-shadow-blur: 12px; drop-shadow-color: self.actif && !Design.lightweight ? root.accent.with-alpha(35%) : transparent;
         animate x, y, width, height, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
     }
-    if root.badge: Rectangle { x: parent.width - 11px; y: 7px; width: 6px; height: 6px; border-radius: 3px; background: root.accent; }
+    if root.badge: Rectangle { x: parent.width - 9px; y: 5px; width: 6px; height: 6px; border-radius: 3px; background: root.accent; }
     border-width: keys.has-focus ? 1px : 0px;
     border-color: root.accent;
     opacity: root.enabled ? 1 : 0.3;
@@ -145,8 +152,8 @@ component NavButton inherits Rectangle {
     accessible-action-default => { if root.enabled { touch.clicked(); } }
     forward-focus: keys;
     Image {
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         source: root.icon;
@@ -170,7 +177,7 @@ component NavButton inherits Rectangle {
     public function focus-button() { keys.focus(); }
 }
 
-component MediaPlayerBar inherits Rectangle {
+component MediaPlayerBar inherits Glass {
     in property <bool> visible-state: false;
     in property <bool> playing: false;
     in property <bool> muted: false;
@@ -187,12 +194,10 @@ component MediaPlayerBar inherits Rectangle {
     callback cycle-rate;
     callback fullscreen;
     callback close;
-    height: root.visible-state ? 64px : 0px;
+    height: root.visible-state ? 56px : 0px;
+    border-radius: 20px;
     clip: true;
     visible: root.visible-state;
-    border-width: 1px;
-    border-color: Design.border;
-    background: Design.panel;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -244,6 +249,63 @@ component MediaPlayerBar inherits Rectangle {
     }
 }
 
+// Option des réglages : libellé à gauche, interrupteur de verre à droite,
+// dans une carte translucide. Même rôle accessible que le Switch standard.
+component OptionSwitch inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    height: 54px;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: keys.has-focus ? Design.accent : Design.foreground.with-alpha(12%);
+    background: touch.has-hover || keys.has-focus ? Design.hover.with-alpha(85%) : Design.foreground.with-alpha(5%);
+    animate background { duration: Design.lightweight ? 0ms : 150ms; }
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked <=> root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.toggle(); }
+    forward-focus: keys;
+    function toggle() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+        }
+    }
+    Text {
+        x: 16px; width: parent.width - 84px; height: parent.height;
+        text: root.label; color: Design.foreground; font-size: 13px;
+        vertical-alignment: center; wrap: word-wrap;
+        accessible-role: none;
+    }
+    Rectangle {
+        x: parent.width - 60px; y: (parent.height - 26px) / 2;
+        width: 46px; height: 26px; border-radius: 13px;
+        border-width: 1px; border-color: Design.foreground.with-alpha(root.checked ? 0% : 18%);
+        background: root.checked ? Design.accent : Design.foreground.with-alpha(16%);
+        animate background { duration: Design.lightweight ? 0ms : 150ms; }
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            x: root.checked ? parent.width - self.width - 3px : 3px;
+            width: 20px; height: 20px; border-radius: 10px;
+            background: root.checked ? Design.surface : Design.foreground;
+            animate x { duration: Design.lightweight ? 0ms : 150ms; easing: ease-out; }
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == "\n" || event.text == " ") { root.toggle(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { keys.focus(); root.toggle(); }
+    }
+}
+
 export component BrowserWindow inherits Window {
     title: root.page-title;
     in property <string> page-title: "SimulNavigator";
@@ -265,7 +327,7 @@ export component BrowserWindow inherits Window {
     in-out property <bool> dark: true;
     out property <bool> address-focused: address-input.has-focus;
     in property <bool> toolbar-visible: true;
-    out property <length> toolbar-height: root.toolbar-visible ? 48px : 0px;
+    out property <length> toolbar-height: root.toolbar-visible ? 76px : 0px;
     callback search(string, int);
     callback address-edited(string);
     // Position du champ d'adresse, en pixels logiques : la barre de suggestions
@@ -475,30 +537,33 @@ export component BrowserWindow inherits Window {
         y: 0px;
         width: root.width;
         height: root.toolbar-height;
-        Rectangle {
-            x: 6px; y: 3px; width: parent.width - 12px; height: 42px;
-            border-radius: 21px; border-width: 1px; border-color: root.border;
-            background: Design.panel;
-            drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Design.shadow;
-        }
         HorizontalLayout {
-            x: 8px;
-            y: 6px;
-            height: 36px;
-            width: parent.width - 16px;
-            spacing: 2px;
-            NavButton { icon: @image-url("icons/panel.svg"); label: "Onglets (" + root.browser-tab-count + ")"; selected: root.tabs-visible && root.active-tab == 0; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(0); root.tabs-visible = !root.tabs-visible; } }
+            x: 16px;
+            y: 16px;
+            height: 44px;
+            width: parent.width - 32px;
+            spacing: 10px;
+            // Capsule de navigation. Le bouton du panneau reste ici seulement
+            // quand le panneau est fermé ; ouvert, il est en tête du panneau.
+            Glass {
+                width: root.tabs-visible && root.active-tab == 0 ? 148px : 182px;
+                border-radius: 22px;
+                HorizontalLayout {
+                    padding: 7px;
+                    spacing: 4px;
+            if !(root.tabs-visible && root.active-tab == 0): NavButton { icon: @image-url("icons/panel.svg"); label: "Onglets (" + root.browser-tab-count + ")"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { if root.active-tab != 0 { root.select-tab(0); } else { root.tabs-visible = true; } } }
             NavButton { icon: @image-url("icons/back.svg"); label: "Retour (Alt+←)"; enabled: root.can-go-back; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(0); } }
             NavButton { icon: @image-url("icons/forward.svg"); label: "Avancer (Alt+→)"; enabled: root.can-go-forward; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(1); } }
             NavButton { icon: @image-url("icons/reload.svg"); label: "Actualiser (F5)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(2); } }
             NavButton { icon: @image-url("icons/home.svg"); label: "Accueil (Alt+Début)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(3); } }
-            address-field := Rectangle {
+                }
+            }
+            address-field := Glass {
                 horizontal-stretch: 1;
-                min-width: 100px;
-                border-radius: 18px;
-                border-width: 1px;
-                border-color: root.address-focused ? root.accent : root.border;
-                background: root.field;
+                min-width: 120px;
+                border-radius: 22px;
+                border-color: root.address-focused ? root.accent : Design.foreground.with-alpha(10%);
+                background: root.address-focused ? root.hover : root.field;
                 // Derrière le champ : les marges et l'icône activent aussi la saisie,
                 // sans intercepter les clics ou la sélection dans le texte.
                 TouchArea {
@@ -507,10 +572,10 @@ export component BrowserWindow inherits Window {
                 }
                 Rectangle {
                     x: 4px;
-                    y: 4px;
+                    y: 8px;
                     width: 28px;
                     height: 28px;
-                    border-radius: 6px;
+                    border-radius: 14px;
                     border-width: 1px;
                     border-color: engine-focus.has-focus ? root.accent : root.border;
                     background: engine-touch.has-hover ? root.hover : root.field;
@@ -539,7 +604,7 @@ export component BrowserWindow inherits Window {
                 }
                 Text {
                     x: 39px;
-                    width: parent.width - 88px;
+                    width: parent.width - (root.has-error ? 252px : 88px);
                     height: parent.height;
                     text: "Rechercher ou saisir une adresse…";
                     color: root.muted;
@@ -550,7 +615,7 @@ export component BrowserWindow inherits Window {
                 address-input := TextInput {
                     x: 39px;
                     y: 0px;
-                    width: parent.width - 88px;
+                    width: parent.width - (root.has-error ? 252px : 88px);
                     height: parent.height;
                     vertical-alignment: center;
                     text <=> root.address;
@@ -568,9 +633,10 @@ export component BrowserWindow inherits Window {
                         return reject;
                     }
                 }
+                if root.has-error: Text { x: parent.width - 208px; y: 13px; width: 160px; height: 18px; text: root.status; color: #f09090; overflow: elide; vertical-alignment: center; accessible-role: none; }
                 NavButton {
                     x: parent.width - 38px;
-                    y: 0px;
+                    y: 7px;
                     icon: @image-url("icons/star.svg");
                     label: root.current-site-saved ? "Site sauvegardé" : "Sauvegarder ce site";
                     enabled: !root.is-home;
@@ -580,6 +646,12 @@ export component BrowserWindow inherits Window {
                     clicked => { root.save-current-site(); }
                 }
             }
+            Glass {
+                width: root.markdown-page ? 250px : 216px;
+                border-radius: 22px;
+                HorizontalLayout {
+                    padding: 7px;
+                    spacing: 4px;
             if root.markdown-page: NavButton {
                 icon: @image-url("icons/markdown.svg");
                 label: root.markdown-rendered ? "Afficher le code Markdown brut" : "Interpréter ce fichier Markdown";
@@ -589,18 +661,19 @@ export component BrowserWindow inherits Window {
                 clicked => { root.toggle-markdown(); }
             }
             NavButton { icon: @image-url("icons/key.svg"); label: "Identifiants de ce site"; enabled: root.vault-available && root.can-use-credentials; foreground: root.has-saved-credentials ? root.accent : root.muted; hover-background: root.hover; accent: root.accent; clicked => { root.show-credentials(); } }
-            if root.has-error: Text { text: root.status; color: #f09090; overflow: elide; vertical-alignment: center; max-width: root.width / 6; }
             NavButton { icon: @image-url("icons/globe.svg"); label: "Navigateur"; selected: root.active-tab == 0; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(0); } }
             NavButton { icon: @image-url("icons/history.svg"); label: "Historique"; selected: root.active-tab == 1; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(1); } }
             NavButton { icon: @image-url("icons/mail.svg"); label: "Email"; selected: root.active-tab == 5; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(5); } }
             NavButton { icon: @image-url("icons/download.svg"); label: "Téléchargements" + (root.active-downloads > 0 ? " (" + root.active-downloads + ")" : ""); selected: root.active-tab == 4; badge: root.active-downloads > 0; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(4); } }
             NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; selected: root.active-tab == 3; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(3); } }
+                }
+            }
         }
         if root.loading: Rectangle {
             y: parent.height - 2px;
             height: 2px;
             width: parent.width;
-            background: root.accent;
+            background: @linear-gradient(90deg, root.accent 0%, Design.halo-1 100%);
         }
     }
     if root.sidebar-width > 0px: BrowserTabPanel {
@@ -609,10 +682,12 @@ export component BrowserWindow inherits Window {
         width: root.sidebar-width;
         height: root.height - root.toolbar-height;
         rows: root.browser-tab-rows;
+        tab-count: root.browser-tab-count;
         active-name: root.active-browser-tab-name;
         status: root.tabs-status;
         surface: Design.panel; foreground: root.foreground; muted: root.muted;
         accent: root.accent; field: root.field; hover: root.hover; border: root.border;
+        toggle-panels => { root.tabs-visible = false; }
         new-tab => { root.new-browser-tab(); }
         add-tab(address) => { root.add-browser-tab(address); }
         activate-tab(id) => { root.activate-browser-tab(id); }
@@ -643,8 +718,10 @@ export component BrowserWindow inherits Window {
         background: transparent;
         VerticalLayout {
             padding: 24px;
+            padding-left: max(16px, (root.width - 760px) / 2);
+            padding-right: max(16px, (root.width - 760px) / 2);
             spacing: 14px;
-            Text { text: "Historique de navigation"; color: root.foreground; font-size: 34px; font-weight: 300; }
+            Text { text: "Historique de navigation"; color: root.foreground; font-size: 34px; font-weight: 200; horizontal-alignment: center; }
             HorizontalLayout {
                 spacing: 12px;
                 LineEdit { text <=> root.history-filter; placeholder-text: "Filtrer par titre ou adresse…"; accessible-label: "Filtrer l'historique"; }
@@ -667,10 +744,10 @@ export component BrowserWindow inherits Window {
             ListView {
                 viewport-width: self.visible-width;
                     for entry in root.history-rows: Rectangle {
+                        height: 90px;
+                        Glass {
                         height: 78px;
                         border-radius: 20px;
-                        border-width: 1px; border-color: root.border;
-                        background: Design.panel; drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Design.shadow;
                         HorizontalLayout {
                             padding: 12px;
                             spacing: 12px;
@@ -681,6 +758,7 @@ export component BrowserWindow inherits Window {
                                 Text { text: entry.date; color: root.muted; font-size: 11px; }
                             }
                             Button { text: "Ouvrir"; accessible-label: "Ouvrir " + entry.url; clicked => { root.open-history(entry.url); } }
+                        }
                         }
                     }
             }
@@ -693,8 +771,10 @@ export component BrowserWindow inherits Window {
         background: transparent;
         VerticalLayout {
             padding: 24px;
+            padding-left: max(16px, (root.width - 760px) / 2);
+            padding-right: max(16px, (root.width - 760px) / 2);
             spacing: 14px;
-            Text { text: "Téléchargements"; color: root.foreground; font-size: 34px; font-weight: 300; }
+            Text { text: "Téléchargements"; color: root.foreground; font-size: 34px; font-weight: 200; horizontal-alignment: center; }
             Text { text: "Dossier de destination"; color: root.foreground; font-weight: 600; }
             HorizontalLayout {
                 spacing: 10px;
@@ -713,10 +793,10 @@ export component BrowserWindow inherits Window {
             ListView {
                 viewport-width: self.visible-width;
                     for entry in root.download-rows: Rectangle {
+                        height: 122px;
+                        Glass {
                         height: 110px;
                         border-radius: 20px;
-                        border-width: 1px; border-color: root.border;
-                        background: Design.panel; drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Design.shadow;
                         HorizontalLayout {
                             padding: 14px;
                             spacing: 12px;
@@ -727,22 +807,23 @@ export component BrowserWindow inherits Window {
                                 Text { text: entry.path; color: root.muted; font-size: 11px; overflow: elide; }
                                 Text { text: entry.details; accessible-label: entry.name + " : " + entry.details; color: entry.failed ? #f09090 : root.accent; overflow: elide; }
                                 Rectangle {
-                                    height: 5px;
-                                    border-radius: 3px;
-                                    background: root.border;
-                                    Rectangle { height: parent.height; width: parent.width * (entry.known-size ? entry.progress : entry.active ? 0.15 : 0); border-radius: 3px; background: entry.failed ? #f09090 : root.accent; }
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Design.foreground.with-alpha(12%);
+                                    Rectangle { height: parent.height; width: parent.width * (entry.known-size ? entry.progress : entry.active ? 0.15 : 0); border-radius: 2px; background: entry.failed ? #f09090 : @linear-gradient(90deg, Design.accent 0%, Design.halo-1 100%); }
                                 }
                             }
                             if entry.active: Button { text: "Annuler"; accessible-label: "Annuler " + entry.name; clicked => { root.cancel-download(entry.id); } }
+                        }
                         }
                     }
             }
         }
     }
     if root.active-tab == 0 && root.media-visible && !root.is-home: MediaPlayerBar {
-        x: root.sidebar-width;
+        x: root.sidebar-width + 8px;
         y: root.height - root.media-bar-height;
-        width: root.width - root.sidebar-width;
+        width: root.width - root.sidebar-width - 16px;
         visible-state: root.media-visible;
         playing: root.media-playing;
         muted: root.media-muted;
@@ -775,6 +856,8 @@ export component BrowserWindow inherits Window {
             height: parent.height;
             VerticalLayout {
                 padding: 24px;
+                padding-left: max(16px, (root.width - 760px) / 2);
+                padding-right: max(16px, (root.width - 760px) / 2);
                 spacing: 14px;
                 HorizontalLayout {
                     spacing: 10px;
@@ -811,15 +894,15 @@ export component BrowserWindow inherits Window {
 
                     if root.history-control-status != "": Text { text: root.history-control-status; color: root.accent; wrap: word-wrap; }
                     Text { text: "Barre de navigation sur les sites"; color: root.foreground; font-size: 22px; }
-                    Switch { text: "Masquer automatiquement la barre sur les sites"; checked <=> root.hide-on-sites; }
-                    Switch { text: "Afficher les suggestions sous la barre d'adresse"; checked <=> root.address-suggestions; }
-                    Switch { text: "Suspendre les pages cachées après 10 secondes"; checked <=> root.suspend-hidden-pages; }
-                    Switch { text: "Onglets persistants (garder les pages en mémoire)"; checked <=> root.persistent-tabs; }
+                    OptionSwitch { label: "Masquer automatiquement la barre sur les sites"; checked <=> root.hide-on-sites; }
+                    OptionSwitch { label: "Afficher les suggestions sous la barre d'adresse"; checked <=> root.address-suggestions; }
+                    OptionSwitch { label: "Suspendre les pages cachées après 10 secondes"; checked <=> root.suspend-hidden-pages; }
+                    OptionSwitch { label: "Onglets persistants (garder les pages en mémoire)"; checked <=> root.persistent-tabs; }
                     Text { text: "Autorisations du navigateur"; color: root.foreground; font-size: 22px; }
                     Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site."; color: root.muted; wrap: word-wrap; }
-                    Switch { text: "Autoriser le microphone"; checked <=> root.allow-microphone; }
-                    Switch { text: "Autoriser la caméra"; checked <=> root.allow-camera; }
-                    Switch { text: "Autoriser la capture d'écran"; checked <=> root.allow-display-capture; }
+                    OptionSwitch { label: "Autoriser le microphone"; checked <=> root.allow-microphone; }
+                    OptionSwitch { label: "Autoriser la caméra"; checked <=> root.allow-camera; }
+                    OptionSwitch { label: "Autoriser la capture d'écran"; checked <=> root.allow-display-capture; }
                     Button { text: "Autoriser le micro et la caméra"; primary: root.allow-microphone && root.allow-camera; clicked => { root.authorize-media-devices(); } }
                     VerticalLayout {
                         spacing: 8px;
@@ -830,21 +913,21 @@ export component BrowserWindow inherits Window {
 
 
                     Text { text: "Raccourci vers l'assistant"; color: root.foreground; font-size: 18px; font-weight: 600; }
-                    Switch { text: "Ouvrir l'IA avec le texte sélectionné"; checked <=> root.ai-shortcut-enabled; }
+                    OptionSwitch { label: "Ouvrir l'IA avec le texte sélectionné"; checked <=> root.ai-shortcut-enabled; }
                     HorizontalLayout {
                         spacing: 10px;
                         Text { text: "Ctrl +"; color: root.foreground; vertical-alignment: center; }
                         LineEdit { text <=> root.ai-shortcut-key; accessible-label: "Lettre du raccourci IA"; placeholder-text: "I"; enabled: root.ai-shortcut-enabled; }
                     }
 
-                    Switch { text: "Activer la recherche dans la page"; checked <=> root.find-shortcut-enabled; }
+                    OptionSwitch { label: "Activer la recherche dans la page"; checked <=> root.find-shortcut-enabled; }
                     HorizontalLayout { spacing: 10px; Text { text: "Ctrl +"; color: root.foreground; vertical-alignment: center; } LineEdit { text <=> root.find-shortcut-key; placeholder-text: "F"; accessible-label: "Lettre du raccourci recherche"; enabled: root.find-shortcut-enabled; } }
-                    Switch { text: "Ctrl + ← / → : page précédente / suivante"; checked <=> root.ctrl-navigation; }
-                    Switch { text: "Alt + ← / → : page précédente / suivante"; checked <=> root.alt-navigation; }
+                    OptionSwitch { label: "Ctrl + ← / → : page précédente / suivante"; checked <=> root.ctrl-navigation; }
+                    OptionSwitch { label: "Alt + ← / → : page précédente / suivante"; checked <=> root.alt-navigation; }
                     Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
                     Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
                     Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
-                    Switch { text: "Interface légère (moins d'effets et d'animations)"; checked <=> root.lightweight-ui; }
+                    OptionSwitch { label: "Interface légère (moins d'effets et d'animations)"; checked <=> root.lightweight-ui; }
                     Text { text: "Thème de couleur"; color: root.foreground; font-weight: 600; }
                     HorizontalLayout {
                         spacing: 6px;
@@ -888,7 +971,7 @@ export component BrowserWindow inherits Window {
                     video-settings := VerticalLayout {
                     spacing: 14px;
                     Text { text: "Vidéos en plein écran"; color: root.foreground; font-size: 22px; }
-                    Switch { text: "Masquer automatiquement la barre en plein écran"; checked <=> root.hide-on-videos; }
+                    OptionSwitch { label: "Masquer automatiquement la barre en plein écran"; checked <=> root.hide-on-videos; }
 
                     Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
                     Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
@@ -900,7 +983,7 @@ export component BrowserWindow inherits Window {
                     vertical-stretch: 0;
                     credential-settings := VerticalLayout {
                     spacing: 12px;
-                    Text { text: "Mots de passe et identifiants"; color: root.foreground; font-size: 24px; font-weight: 600; }
+                    Text { text: "Mots de passe et identifiants"; color: root.foreground; font-size: 34px; font-weight: 200; }
 
                     Text { text: root.credential-edit-id == 0 ? "Ajouter un identifiant" : "Modifier le mot de passe"; color: root.foreground; font-weight: 600; }
                     LineEdit { text <=> root.credential-origin; placeholder-text: "https://exemple.com"; accessible-label: "Site de l'identifiant"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
@@ -944,8 +1027,8 @@ export component BrowserWindow inherits Window {
                     ListView {
                     height: 320px;
                     viewport-width: self.visible-width;
-                    for entry in root.credential-rows: Rectangle {
-                        height: 84px; border-radius: 20px; background: root.field;
+                    for entry in root.credential-rows: Glass {
+                        height: 84px; border-radius: 20px;
                         HorizontalLayout {
                             padding: 12px; spacing: 10px;
                             VerticalLayout { spacing: 4px; horizontal-stretch: 1; Text { text: entry.origin; color: root.accent; overflow: elide; } Text { text: entry.username; color: root.foreground; overflow: elide; } }
@@ -962,7 +1045,7 @@ export component BrowserWindow inherits Window {
                     vertical-stretch: 0;
                     ai-settings := VerticalLayout {
                 spacing: 14px;
-                Text { text: "Settings · Intégration IA"; color: root.foreground; font-size: 24px; font-weight: 600; }
+                Text { text: "Settings · Intégration IA"; color: root.foreground; font-size: 34px; font-weight: 200; }
 
                 Text { text: "Endpoint personnalisé"; color: root.foreground; }
                 LineEdit { text <=> root.ai-endpoint; placeholder-text: "https://api.openai.com/v1"; accessible-label: "Endpoint IA"; }

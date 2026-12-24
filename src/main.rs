@@ -71,7 +71,7 @@ use zeroize::Zeroizing;
 slint::include_modules!();
 
 const HOME_HTML: &str = include_str!("ui/home.html");
-const TOOLBAR_HEIGHT: f64 = 48.0;
+const TOOLBAR_HEIGHT: f64 = 76.0;
 
 fn apply_design_options(
     design: Design<'_>,
@@ -3695,20 +3695,20 @@ mod tests {
     fn suggestion_popup_stays_below_the_address_field_at_every_scale() {
         for scale in [1.0, 1.25, 1.5, 2.0] {
             let (x, y, width) =
-                suggestion_popup_geometry(100, 50, 300.0, 6.0, 520.0, 36.0, scale, true, 1800);
+                suggestion_popup_geometry(100, 50, 300.0, 16.0, 520.0, 44.0, scale, true, 1800);
             assert_eq!(x, 100 + (300.0 * scale).round() as i32);
             assert_eq!(
                 y,
-                50 + ((6.0_f64 + 36.0 + 4.0).max(TOOLBAR_HEIGHT + 4.0) * scale).round() as i32
+                50 + ((16.0_f64 + 44.0 + 4.0).max(TOOLBAR_HEIGHT + 4.0) * scale).round() as i32
             );
             assert_eq!(width, (520.0 * scale).round() as u32);
             assert!(y >= 50 + ((TOOLBAR_HEIGHT + 4.0) * scale).round() as i32);
         }
         let (x, _, width) =
-            suggestion_popup_geometry(10, 20, 900.0, 6.0, 520.0, 36.0, 1.0, true, 1000);
+            suggestion_popup_geometry(10, 20, 900.0, 16.0, 520.0, 44.0, 1.0, true, 1000);
         assert_eq!(x + width as i32, 1010);
-        let (_, y, _) = suggestion_popup_geometry(0, 0, 0.0, 6.0, 300.0, 36.0, 1.5, false, 900);
-        assert_eq!(y, ((6.0_f64 + 36.0 + 4.0) * 1.5).round() as i32);
+        let (_, y, _) = suggestion_popup_geometry(0, 0, 0.0, 16.0, 300.0, 44.0, 1.5, false, 900);
+        assert_eq!(y, ((16.0_f64 + 44.0 + 4.0) * 1.5).round() as i32);
     }
 
     #[test]

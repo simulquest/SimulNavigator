@@ -1,5 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
-import { Design, DesignButton as Button, AmbientBackground } from "design.slint";
+import { Design, DesignButton as Button, DesignLineEdit as LineEdit, AmbientBackground, Glass } from "design.slint";
 export component FindWindow inherits Window {
     title: "Rechercher dans la page";
     preferred-width: 400px; preferred-height: 160px;
@@ -11,10 +10,14 @@ export component FindWindow inherits Window {
     callback search(string, bool);
     public function focus-query() { field.focus(); field.select-all(); }
     AmbientBackground { }
-    VerticalLayout {
-        padding: 16px; spacing: 10px;
-        field := LineEdit { text <=> root.query; accessible-label: "Rechercher dans la page"; placeholder-text: "Texte à rechercher"; accepted => { root.search(root.query, false); } }
-        HorizontalLayout { spacing: 10px; Button { text: "Précédent"; clicked => { root.search(root.query, true); } } Button { text: "Suivant"; clicked => { root.search(root.query, false); } } }
-        Text { text: root.status; color: Design.muted; }
+    Glass {
+        x: 16px; y: 16px; width: parent.width - 32px; height: parent.height - 32px;
+        border-radius: 24px;
+        VerticalLayout {
+            padding: 16px; spacing: 10px;
+            field := LineEdit { text <=> root.query; label: "Rechercher dans la page"; placeholder-text: "Texte à rechercher"; accepted => { root.search(root.query, false); } }
+            HorizontalLayout { spacing: 10px; Button { text: "Précédent"; clicked => { root.search(root.query, true); } } Button { text: "Suivant"; clicked => { root.search(root.query, false); } } }
+            Text { text: root.status; color: Design.muted; }
+        }
     }
 }
