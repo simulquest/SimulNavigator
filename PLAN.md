@@ -8,7 +8,8 @@
 - [x] `cargo fmt --check`, `git diff --check` et Clippy Windows strict (`--all-targets -D warnings`) réussis localement.
 - [x] [Validation Windows 0.4.3](https://github.com/simulquest/SimulNavigator/actions/runs/51652725766) : 131 tests unitaires Windows réussis, compilation native et 61 contrôles d’interface (dont actions Ouvrir compactes, icône seule et alignées à droite pour l’historique et le dossier de téléchargement, puis `getUserMedia` simulé et navigation).
 - [x] Compilation release Windows x64 (`cargo xwin build --locked --release`) et copie de `SimulNavigator.exe` : SHA-256 `143a412190f0512c24a3ba4cea9744c348142082b3d48896056b4bb0e305fa41`.
-- [ ] Publier `v0.4.3`, vérifier le SHA-256 du binaire publié et consigner les liens.
+- [x] Publier [SimulNavigator.exe 0.4.3](https://github.com/simulquest/SimulNavigator/releases/download/v0.4.3/SimulNavigator.exe) (version stable la plus récente) : SHA-256 `143a412190f0512c24a3ba4cea9744c348142082b3d48896056b4bb0e305fa41`, identique au fichier local et au téléchargement.
+- [x] [Validation du téléchargement 0.4.3](https://github.com/simulquest/SimulNavigator/actions/runs/51654052792) : empreinte confirmée et 61 contrôles d’interface réussis sur l’exécutable publié (dont actions Ouvrir compactes de l’historique et du dossier de téléchargement).
 
 ## Correctifs autorisations et barre d’onglets (0.4.2)
 
