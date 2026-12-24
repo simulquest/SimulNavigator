@@ -34,6 +34,11 @@ public static class BrowserTabsTest {
         PostMessage(hwnd,0x200,IntPtr.Zero,(IntPtr)(((r.Bottom*2/3)<<16)|(r.Right/2)));
         PostMessage(hwnd,0x20A,(IntPtr)(-360<<16),IntPtr.Zero);
     }
+    public static void ScrollUp(IntPtr hwnd) {
+        RECT r; GetClientRect(hwnd, out r);
+        PostMessage(hwnd,0x200,IntPtr.Zero,(IntPtr)(((r.Bottom*2/3)<<16)|(r.Right/2)));
+        PostMessage(hwnd,0x20A,(IntPtr)(360<<16),IntPtr.Zero);
+    }
     public static void Hover(IntPtr hwnd, int x, int y) {
         var p=new POINT { X=x, Y=y };
         ScreenToClient(hwnd,ref p);
@@ -238,6 +243,9 @@ try {
             $prefs = Saved-Preferences
             $prefs.allow_microphone -and $prefs.allow_camera -and !$prefs.allow_display_capture
         }
+        # Revenir en haut : les boutons de section sont hors viewport apres le
+        # defilement des autorisations et ne sont plus dans l'arbre visible.
+        for ($i = 0; $i -lt 12; $i++) { [BrowserTabsTest]::ScrollUp($script:window); Start-Sleep -Milliseconds 60 }
         Click 'Apparence'
         Click-Setting 'Océan'
         Wait-Check 'Palette Océan enregistrée' { (Saved-Preferences).theme_index -eq 2 }
