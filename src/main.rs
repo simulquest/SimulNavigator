@@ -2510,82 +2510,92 @@ impl Browser {
                 )
             })
             .unwrap_or((true, 0.0, 0.0));
-        let content = Rc::new(WebViewBuilder::new_with_web_context(&mut context)
-            // Conserver les désactivations par défaut de wry (dont SmartScreen) et
-            // seulement y ajouter l'absence de cache arrière/avant.
-            .with_additional_browser_args(
-                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,BackForwardCache --autoplay-policy=user-gesture-required",
-            )
-            .with_browser_accelerator_keys(false)
-            .with_theme(if self.ui.upgrade().is_none_or(|ui| ui.get_dark()) {
-                Theme::Dark
-            } else {
-                Theme::Light
-            })
-            .with_bounds(content_bounds_with_sidebar_and_bottom(
-                window.inner_size(),
-                window.scale_factor(),
-                toolbar_visible,
-                sidebar_width,
-                media_bottom,
-            ))
-            .with_initialization_script(media::PLAYER_SCRIPT)
-            .with_visible(false)
-            .with_background_color((13, 17, 26, 255))
-            .with_focused(false)
-            .with_devtools(true)
-            .with_autoplay(false)
-            // Le canal Wry reçoit le filtrage cosmétique. Les états du lecteur
-            // passent directement par WebView2, y compris pour file:///.
-            .with_ipc_handler({
-                let ipc_browser = Rc::downgrade(self);
-                let source_tab = tab_id;
-                move |request| {
-                    let body = request.body();
-                    if body.starts_with("SA1") && let Some(browser) = ipc_browser.upgrade()
-                        && let Some(content) = browser.content_for_tab(source_tab) {
-                        let owner = adblock::Adblock::owner_of(&content);
-                        match browser.adblock.handle_ipc_message(
-                            body,
-                            owner,
-                            Some(&content),
-                        ) {
-                            adblock::IpcAction::Pick { host, selector } => {
-                                browser.add_custom_cosmetic_rule(host, selector)
-                            }
-                            adblock::IpcAction::PickerCancel => {
-                                if let Some(ui) = browser.ui.upgrade() {
-                                    ui.set_preferences_status(
-                                        "Masquage d'élément annulé.".into(),
-                                    );
+        // WebView2 ignore WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS quand l'hôte
+        // fournit ses propres options : le diagnostic média demande donc
+        // explicitement un périphérique simulé par cette variable dédiée.
+        let mut browser_args = String::from(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,BackForwardCache --autoplay-policy=user-gesture-required",
+        );
+        if std::env::var_os("SIMUL_NAVIGATOR_FAKE_MEDIA_DEVICE").is_some() {
+            browser_args.push_str(" --use-fake-device-for-media-stream");
+        }
+        let content = Rc::new(
+            WebViewBuilder::new_with_web_context(&mut context)
+                // Conserver les désactivations par défaut de wry (dont SmartScreen) et
+                // seulement y ajouter l'absence de cache arrière/avant.
+                .with_additional_browser_args(browser_args)
+                .with_browser_accelerator_keys(false)
+                .with_theme(if self.ui.upgrade().is_none_or(|ui| ui.get_dark()) {
+                    Theme::Dark
+                } else {
+                    Theme::Light
+                })
+                .with_bounds(content_bounds_with_sidebar_and_bottom(
+                    window.inner_size(),
+                    window.scale_factor(),
+                    toolbar_visible,
+                    sidebar_width,
+                    media_bottom,
+                ))
+                .with_initialization_script(media::PLAYER_SCRIPT)
+                .with_visible(false)
+                .with_background_color((13, 17, 26, 255))
+                .with_focused(false)
+                .with_devtools(true)
+                .with_autoplay(false)
+                // Le canal Wry reçoit le filtrage cosmétique. Les états du lecteur
+                // passent directement par WebView2, y compris pour file:///.
+                .with_ipc_handler({
+                    let ipc_browser = Rc::downgrade(self);
+                    let source_tab = tab_id;
+                    move |request| {
+                        let body = request.body();
+                        if body.starts_with("SA1")
+                            && let Some(browser) = ipc_browser.upgrade()
+                            && let Some(content) = browser.content_for_tab(source_tab)
+                        {
+                            let owner = adblock::Adblock::owner_of(&content);
+                            match browser
+                                .adblock
+                                .handle_ipc_message(body, owner, Some(&content))
+                            {
+                                adblock::IpcAction::Pick { host, selector } => {
+                                    browser.add_custom_cosmetic_rule(host, selector)
                                 }
+                                adblock::IpcAction::PickerCancel => {
+                                    if let Some(ui) = browser.ui.upgrade() {
+                                        ui.set_preferences_status(
+                                            "Masquage d'élément annulé.".into(),
+                                        );
+                                    }
+                                }
+                                adblock::IpcAction::None => {}
                             }
-                            adblock::IpcAction::None => {}
                         }
                     }
-                }
-            })
-            // Le filtrage des adresses est fait une seule fois dans
-            // `bind_tab_navigation` : deux handlers pouvaient annuler la même
-            // navigation et laisser la page invisible.
-            .with_permission_handler(move |kind| web_permission_response(&permissions, kind))
-            .with_new_window_req_handler(move |url, _| {
-                if is_allowed_navigation(&url)
-                    && url != "about:blank"
-                    && let Some(browser) = popup.upgrade()
-                    && !browser
-                        .adblock
-                        .popup_should_suppress(&url, browser.adblock_owner_for_tab(tab_id))
-                {
-                    // Ajouter seulement les métadonnées, sans charger le site en arrière-plan.
-                    let ui = browser.ui.clone();
-                    let _ = ui.upgrade_in_event_loop(move |ui| {
-                        ui.invoke_open_background_tab(url.into(), "".into())
-                    });
-                }
-                NewWindowResponse::Deny
-            })
-            .build_as_child(window)?);
+                })
+                // Le filtrage des adresses est fait une seule fois dans
+                // `bind_tab_navigation` : deux handlers pouvaient annuler la même
+                // navigation et laisser la page invisible.
+                .with_permission_handler(move |kind| web_permission_response(&permissions, kind))
+                .with_new_window_req_handler(move |url, _| {
+                    if is_allowed_navigation(&url)
+                        && url != "about:blank"
+                        && let Some(browser) = popup.upgrade()
+                        && !browser
+                            .adblock
+                            .popup_should_suppress(&url, browser.adblock_owner_for_tab(tab_id))
+                    {
+                        // Ajouter seulement les métadonnées, sans charger le site en arrière-plan.
+                        let ui = browser.ui.clone();
+                        let _ = ui.upgrade_in_event_loop(move |ui| {
+                            ui.invoke_open_background_tab(url.into(), "".into())
+                        });
+                    }
+                    NewWindowResponse::Deny
+                })
+                .build_as_child(window)?,
+        );
 
         let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
             return Err("Ce navigateur nécessite Windows.".into());

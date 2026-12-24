@@ -207,7 +207,7 @@ function Start-Browser {
     $info.FileName=$ExecutablePath; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
     $info.EnvironmentVariables['SIMUL_NAVIGATOR_DATA_DIR']=$profile
     $info.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER']=$profile
-    $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']='--use-fake-device-for-media-stream'
+    $info.EnvironmentVariables['SIMUL_NAVIGATOR_FAKE_MEDIA_DEVICE']='1'
     $info.RedirectStandardError=$true
     $script:process=[System.Diagnostics.Process]::Start($info)
     $script:stderr=$script:process.StandardError.ReadToEndAsync()
