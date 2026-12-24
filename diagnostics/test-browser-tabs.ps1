@@ -39,6 +39,14 @@ public static class BrowserTabsTest {
         ScreenToClient(hwnd,ref p);
         PostMessage(hwnd,0x200,IntPtr.Zero,(IntPtr)((p.Y<<16)|p.X));
     }
+    public static void ClickAt(IntPtr hwnd, int x, int y) {
+        var p=new POINT { X=x, Y=y };
+        ScreenToClient(hwnd,ref p);
+        var point=(IntPtr)((p.Y<<16)|p.X);
+        PostMessage(hwnd,0x200,IntPtr.Zero,point);
+        PostMessage(hwnd,0x201,(IntPtr)1,point);
+        PostMessage(hwnd,0x202,IntPtr.Zero,point);
+    }
     public static IntPtr Popup(uint pid, string title) {
         var hwnd=FindWindow(null,title);
         uint owner; GetWindowThreadProcessId(hwnd,out owner);
@@ -268,11 +276,15 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 1
         }
         $address = Find-Control 'Recherche ou adresse web'
-        $address.SetFocus()
         $value = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
         $value.SetValue('')
+        $rect = $address.Current.BoundingRectangle
+        [BrowserTabsTest]::ClickAt($script:window, $rect.Left + 12, $rect.Top + 14)
+        Wait-Check 'Focus clavier sur la barre' { $address.Current.HasKeyboardFocus }
         # T correspond au titre « Test /a ». Envoyer la touche au HWND du test.
         $null = [BrowserTabsTest]::PostMessage($script:window,0x100,[IntPtr]0x54,[IntPtr]0x00140001)
+        # Laisser TranslateMessage produire WM_CHAR avant WM_KEYUP.
+        Start-Sleep -Milliseconds 90
         $null = [BrowserTabsTest]::PostMessage($script:window,0x101,[IntPtr]0x54,[IntPtr]0xC0140001)
         Wait-Check "Saisie dans la barre d'adresse" { $value.Current.Value -eq 't' }
         Wait-Check 'Suggestions sous le champ de saisie' {
