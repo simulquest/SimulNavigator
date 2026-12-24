@@ -4,6 +4,9 @@
 
 - [x] La barre de recherche propre aux Settings est supprimée : la barre d’adresse par défaut devient « Rechercher un paramètre » uniquement dans les Settings (placeholder, libellé accessible, saisie et Entrée adaptés, sélecteur de moteur et étoile masqués), avec ses suggestions ancrées sous le champ. Hors des Settings, la même barre redevient l’adresse web. Ctrl+L reste dans les Settings pour focaliser la recherche sans quitter la page.
 - [x] **Navigation latérale repliable** : bouton dans l’en-tête de la barre latérale des Settings pour la masquer, bouton en tête du contenu pour la réafficher.
+- [x] [Validation Windows 0.4.1](https://github.com/simulquest/SimulNavigator/actions/runs/51620513722) : 130 tests unitaires Windows réussis, compilation native et scénarios onglets persistants / MP4 local / préférences.
+- [x] Publier [SimulNavigator.exe 0.4.1](https://github.com/simulquest/SimulNavigator/releases/download/v0.4.1/SimulNavigator.exe) (version stable la plus récente) : SHA-256 `270d6a14c4460bd72bba3235b4a23b584d077a06e1234f31047b04ecdceb1a7e`, identique au fichier local.
+- [x] [Validation du téléchargement 0.4.1](https://github.com/simulquest/SimulNavigator/actions/runs/51620319130) : empreinte confirmée et 47 contrôles d’interface réussis (barre unique de recherche de paramètres, suggestions « micro », « océan », « interface légère » avec focus, navigation latérale masquable/réaffichée au clic).
 
 ## Réglages cherchables, navigation latérale et panneau d’onglets retravaillé
 
