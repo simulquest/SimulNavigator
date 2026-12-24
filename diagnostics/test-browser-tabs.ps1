@@ -274,7 +274,7 @@ try {
         # T correspond au titre « Test /a ». Envoyer la touche au HWND du test.
         $null = [BrowserTabsTest]::PostMessage($script:window,0x100,[IntPtr]0x54,[IntPtr]0x00140001)
         $null = [BrowserTabsTest]::PostMessage($script:window,0x101,[IntPtr]0x54,[IntPtr]0xC0140001)
-        Wait-Check 'Saisie dans la barre d’adresse' { $value.Current.Value -eq 't' }
+        Wait-Check "Saisie dans la barre d'adresse" { $value.Current.Value -eq 't' }
         Wait-Check 'Suggestions sous le champ de saisie' {
             $popup = [BrowserTabsTest]::Popup($script:process.Id, 'Suggestions')
             if ($popup -eq [IntPtr]::Zero) { return $false }

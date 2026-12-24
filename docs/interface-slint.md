@@ -93,11 +93,12 @@ SimulNavigator est un navigateur de bureau Windows :
 | Fenêtre | Ouverture | Taille préférée / min | Contenu |
 | --- | --- | --- | --- |
 | `SuggestionsWindow` | Frappe dans le champ d’adresse (liste historique + onglets) | 420×148 / 220×36, **sans cadre** | Liste de 5 lignes max, alignée sous le champ d’adresse |
+| `TabPreviewWindow` | Survol d’un onglet | 320×238 / 220×150, **sans cadre** | Miniature en mémoire, titre et adresse |
 | `AssistantWindow` | `select_tab(2)` (raccourci IA, bouton « Ouvrir l’assistant ») | 620×700 / 460×480 | Conversation IA + saisie |
 | `FindWindow` | Action `8` (Ctrl+F configurable) | 400×160 / 360×160 | Recherche dans la page |
 | `CredentialsWindow` | Bouton 🔑 de la barre (action `show-credentials`) | 600×640 / 440×500 | Coffre du site courant |
 
-Chaque fenêtre a son propre `AmbientBackground` (sauf Suggestions, fond opaque obligatoire pour rester lisible au-dessus de la page) et son `default-font-family: "Segoe UI"`.
+Les fenêtres utilisent Segoe UI. Les suggestions et l’aperçu ont un fond `Design.surface` et sont créés sans activation initiale pour préserver la saisie et le survol. Les autres fenêtres utilisent `AmbientBackground`.
 
 ---
 
@@ -252,6 +253,7 @@ export global Design {
 | `new-browser-tab` | `()` | Bouton `+` onglet |
 | `add-browser-tab` | `(string)` | Ajouter sans charger |
 | `activate-browser-tab`, `close-browser-tab`, `toggle-tab-group`, `save-tab-group(int,string)`, `delete-tab-group(int)`, `move-tab-to-group(int)` | | Arbre des onglets |
+| `hover-browser-tab`, `leave-browser-tab` | `(id, y)`, `(id, x, y, largeur, hauteur)` | Positionner l’aperçu et vérifier que le pointeur a quitté la ligne avant de le fermer |
 | `open-background-tab` | `(string, string)` | Appelé depuis Rust (lien nouvelle fenêtre) |
 | `filter-history` | `(string)` | `changed history-filter` (filtre différé 150 ms côté Rust) |
 | `open-history` | `(string)` | Ouvre une URL depuis l’historique **ou l’accueil** |
@@ -396,7 +398,7 @@ export struct TabTreeRow { id: int, title: string, category: bool, collapsed: bo
 
 `BrowserTabPanel` (propriétés d’entrée : `rows`, `active-name`, `status`, couleurs `surface/foreground/muted/accent/field/hover/border` ; callbacks `new-tab`, `add-tab(string)`, `activate-tab(int)`, `close-tab(int)`, `toggle-group(int)`, `save-group(int,string)`, `delete-group(int)`, `move-to-group(int)` ; état privé `new-address`, `group-name`, `editing-group`).
 
-- Cadre : `Rectangle` en retrait de 8 px (`x/y=8`, largeur/hauteur `parent - 16`), rayon 16, bordure 1 px, fond `surface` (couleur de panneau passée par `browser.slint`).
+- Cadre : `Rectangle` en retrait de 8 px (`x/y=8`, largeur/hauteur `parent - 16`), rayon 26, bordure 1 px, fond `surface` (couleur de panneau passée par `browser.slint`).
 - Contenu : `VerticalLayout padding 18 spacing 10` :
   - en-tête « ONGLETS » (11 px/600, `muted`) + bouton `+` (Nouvel onglet Ctrl+T) ;
   - `LineEdit` « Adresse ou recherche… » (`new-address`) ;
@@ -404,7 +406,7 @@ export struct TabTreeRow { id: int, title: string, category: bool, collapsed: bo
   - `LineEdit` « Nom de catégorie… » + bouton `+`/`✓` (créer/renommer) ; si renommage : bouton « Annuler le renommage » ;
   - `ListView` extensible :
     - **catégorie** (hauteur 64 px) : ligne 32 px avec icône `folder.svg` 16×16 `accent` à `x=7 y=8`, texte `▸/▾ Titre (n)` 12/600, focus + Entrée/Espace pour replier ; rangée de boutons « Ranger ici » (désactivé si aucun onglet actif), « ✎ » (renommer, sauf id 0), « × » (supprimer, sauf id 0) ;
-    - **onglet** (hauteur 34 px) : zone `width - 32`, rayon 9, fond `hover` au survol/focus, bordure focus `accent`, texte `● Titre` (préfixe `●` et couleur `accent` si sélectionné), bouton « × » 30 px collé à droite (`x = parent.width - 30`) ;
+    - **onglet** (hauteur 34 px) : zone `width - 32`, rayon 16, fond `hover` au survol/focus, bordure focus `accent`, texte `● Titre` (préfixe `●` et couleur `accent` si sélectionné), bouton « × » 30 px collé à droite (`x = parent.width - 30`). `hover-tab` et `leave-tab` transmettent l’identifiant et la position de la ligne ;
   - bas : « Actif : nom » (élidé) et `status` (11 px).
 - Ligne spéciale : l’id `0` est toujours « Sans catégorie ».
 
