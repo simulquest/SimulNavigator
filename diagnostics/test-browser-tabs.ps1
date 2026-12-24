@@ -149,6 +149,17 @@ function Click([string]$Name) {
     if (!$control -or !$control.Current.IsEnabled) { throw "Contrôle absent ou désactivé : $Name" }
     $control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+function Click-Pointer([string]$Name) {
+    $control = Find-Control $Name
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ((!$control -or !$control.Current.IsEnabled) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 120
+        $control = Find-Control $Name
+    }
+    if (!$control -or !$control.Current.IsEnabled) { throw "Contrôle absent ou désactivé : $Name" }
+    $rect = $control.Current.BoundingRectangle
+    [BrowserTabsTest]::ClickAt($script:window, [int](($rect.Left + $rect.Right) / 2), [int](($rect.Top + $rect.Bottom) / 2))
+}
 function Set-Value([string]$Name, [string]$Value) {
     (Find-Control $Name).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
 }
@@ -240,8 +251,7 @@ try {
         Wait-Check "Barre d'adresse remplacée par la recherche de paramètres" {
             $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
         }
-        $section = (Find-Control 'Autorisations').Current.BoundingRectangle
-        [BrowserTabsTest]::ClickAt($script:window, [int](($section.Left + $section.Right) / 2), [int](($section.Top + $section.Bottom) / 2))
+        Click-Pointer 'Autorisations'
         Wait-Check 'Section Autorisations ouverte au clic' {
             $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site.')
         }
@@ -267,11 +277,11 @@ try {
             $target = Find-Control "Interface légère (moins d'effets et d'animations)"
             $target -ne $null -and $target.Current.HasKeyboardFocus
         }
-        Click 'Masquer la navigation des réglages'
+        Click-Pointer 'Masquer la navigation des réglages'
         Wait-Check 'Navigation latérale des réglages masquable' {
             $null -eq (Find-Control 'Général') -and $null -ne (Find-Control 'Afficher la navigation des réglages')
         }
-        Click 'Afficher la navigation des réglages'
+        Click-Pointer 'Afficher la navigation des réglages'
         Wait-Check 'Navigation latérale des réglages réaffichée' {
             $null -ne (Find-Control 'Général') -and $null -eq (Find-Control 'Afficher la navigation des réglages')
         }
