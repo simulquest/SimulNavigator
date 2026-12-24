@@ -23,6 +23,7 @@ mod media;
 mod preferences;
 mod presentation;
 mod search;
+mod settings_search;
 mod shell_integration;
 mod storage;
 mod tabs;
@@ -186,6 +187,7 @@ struct Browser {
     history_warning: RefCell<Option<String>>,
     history_model: Rc<slint::VecModel<HistoryRow>>,
     suggestion_model: Rc<slint::VecModel<SuggestionRow>>,
+    settings_suggestion_model: Rc<slint::VecModel<SettingsSuggestionRow>>,
     suggestions: SuggestionsWindow,
     suggestion_timer: slint::Timer,
     suggestion_guard: slint::Timer,
@@ -401,6 +403,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
     let suggestion_model = Rc::new(slint::VecModel::default());
     suggestions.set_rows(suggestion_model.clone().into());
+    let settings_suggestion_model = Rc::new(slint::VecModel::default());
+    ui.set_settings_suggestions(settings_suggestion_model.clone().into());
     let preview_window = TabPreviewWindow::new()?;
     creating_popup.set(false);
     preview_window
@@ -461,6 +465,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         history_warning: RefCell::new(history_warning),
         history_model,
         suggestion_model,
+        settings_suggestion_model,
         suggestions,
         suggestion_timer: slint::Timer::default(),
         suggestion_guard: slint::Timer::default(),
@@ -885,6 +890,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                 },
             );
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_settings_search_changed(move |query| {
+        if let Some(browser) = weak.upgrade() {
+            browser.refresh_settings_suggestions(&query);
         }
     });
     let weak = Rc::downgrade(&browser);
@@ -1927,6 +1938,20 @@ impl Browser {
             return;
         }
         self.hide_suggestions();
+    }
+
+    /// Suggestions de la recherche des reglages, recalculees a chaque frappe.
+    fn refresh_settings_suggestions(&self, query: &str) {
+        let rows: Vec<SettingsSuggestionRow> = settings_search::search(query)
+            .into_iter()
+            .map(|target| SettingsSuggestionRow {
+                label: target.label.into(),
+                section: target.section,
+                section_name: target.section_name.into(),
+                target: target.key.into(),
+            })
+            .collect();
+        update_rows(&self.settings_suggestion_model, rows);
     }
 
     /// Propositions sous la barre d'adresse : historique + onglets sauvegardés, sans doublons.

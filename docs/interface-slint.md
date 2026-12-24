@@ -400,14 +400,13 @@ export struct TabTreeRow { id: int, title: string, category: bool, collapsed: bo
 
 - Cadre : `Rectangle` en retrait de 8 px (`x/y=8`, largeur/hauteur `parent - 16`), rayon 26, bordure 1 px, fond `surface` (couleur de panneau passée par `browser.slint`).
 - Contenu : `VerticalLayout padding 18 spacing 10` :
-  - en-tête « ONGLETS » (11 px/600, `muted`) + bouton `+` (Nouvel onglet Ctrl+T) ;
-  - `LineEdit` « Adresse ou recherche… » (`new-address`) ;
-  - bouton « Ajouter sans charger » (désactivé si vide) ;
-  - `LineEdit` « Nom de catégorie… » + bouton `+`/`✓` (créer/renommer) ; si renommage : bouton « Annuler le renommage » ;
+  - en-tête « Onglets (n) » (bascule le panneau) + bouton `+` (Nouvel onglet Ctrl+T) ;
+  - bouton « + Catégorie » ouvrant un modal interne au panneau (création/renommage, champ « Nom de la catégorie ») ; les anciens formulaires du bas du panneau ont été supprimés, de même que la ligne « Actif : … » ;
+  - glisser-déposer : chaque ligne d’onglet est un `DragArea` (`simul-tab`) déposée sur un en-tête de catégorie (`DropArea`, surlignée pendant le survol du dépôt) — remplace l’ancien bouton « Ranger ici » ;
   - `ListView` extensible :
-    - **catégorie** (hauteur 64 px) : ligne 32 px avec icône `folder.svg` 16×16 `accent` à `x=7 y=8`, texte `▸/▾ Titre (n)` 12/600, focus + Entrée/Espace pour replier ; rangée de boutons « Ranger ici » (désactivé si aucun onglet actif), « ✎ » (renommer, sauf id 0), « × » (supprimer, sauf id 0) ;
+    - **catégorie** (hauteur 64 px) : ligne 32 px avec icône `folder.svg` 16×16 `accent` à `x=7 y=8`, texte `› Titre (n)` 12/600, focus + Entrée/Espace pour replier, zone de dépôt pour les onglets glissés ; rangée de boutons « ✎ » (renommer via le modal, sauf id 0), « × » (supprimer, sauf id 0) ;
     - **onglet** (hauteur 34 px) : zone `width - 32`, rayon 16, fond `hover` au survol/focus, bordure focus `accent`, texte `● Titre` (préfixe `●` et couleur `accent` si sélectionné), bouton « × » 30 px collé à droite (`x = parent.width - 30`). `hover-tab` et `leave-tab` transmettent l’identifiant et la position de la ligne ;
-  - bas : « Actif : nom » (élidé) et `status` (11 px).
+  - bas : `status` (11 px) uniquement.
 - Ligne spéciale : l’id `0` est toujours « Sans catégorie ».
 
 ---

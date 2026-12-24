@@ -82,6 +82,8 @@ export component DesignButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> primary: false;
+    in property <bool> focus-requested: false;
+    changed focus-requested => { if root.focus-requested { keys.focus(); } }
     callback clicked;
     min-width: max(24px, label.preferred-width + 20px);
     min-height: 24px;
@@ -124,6 +126,8 @@ export component DesignLineEdit inherits Rectangle {
     in property <string> label: root.placeholder-text;
     in property <bool> enabled: true;
     in property <bool> read-only: false;
+    in property <bool> focus-requested: false;
+    changed focus-requested => { if root.focus-requested { input.focus(); } }
     in property <InputType> input-type: InputType.text;
     callback edited;
     callback accepted;

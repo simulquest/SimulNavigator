@@ -1,4 +1,13 @@
-# SimulNavigator 0.3.1 — Plan d’implémentation et validation
+# SimulNavigator 0.4.0 — Plan d’implémentation et validation
+
+## Réglages cherchables, navigation latérale et panneau d’onglets retravaillé
+
+- [x] **Recherche de paramètres** : champ en tête des Settings avec suggestions dynamiques sous le champ au fil de la frappe (index Rust insensible aux accents et à la casse, `src/settings_search.rs`). Choisir une suggestion — clic ou Entrée — ouvre la section, surligne le réglage (3,5 s) et lui donne le focus, par exemple « interface légère ».
+- [x] **Navigation latérale des Settings** : les huit sections passent dans une barre latérale de gauche à boutons de taille uniforme, à la place des rangées supérieures.
+- [x] **Panneau d’onglets épuré** : suppression du champ « Adresse ou recherche… » et du bouton « Ajouter sans charger » du panneau, et suppression de la ligne « Actif : … ».
+- [x] **Catégories en modal** : création (« + Catégorie ») et renommage (« ✎ ») dans un modal interne au panneau, au lieu des formulaires en bas du panneau.
+- [x] **Glisser-déposer** : le bouton « Ranger ici » est remplacé par un glisser-déposer des onglets vers les en-têtes de catégories (Slint `DragArea`/`DropArea`, surlignage de la cible, dépôt aussi sur « Sans catégorie »), sans changer l’onglet actif.
+- [ ] Contrôle manuel du glisser-déposer à la souris et du rendu du modal sur grand écran / thème clair.
 
 ## Correctifs 0.3.1
 

@@ -362,6 +362,22 @@ impl Tabs {
             group.collapsed = false;
         }
     }
+
+    /// Déplace un onglet precis (glisser-deposer) sans changer l'onglet actif.
+    pub fn move_tab(&mut self, tab_id: i32, group_id: i32) {
+        if !self.has_group(group_id) {
+            return;
+        }
+        if let Some(tab) = self.tab_mut(tab_id) {
+            tab.group_id = group_id;
+        }
+        if group_id == 0 {
+            self.ungrouped_collapsed = false;
+        }
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == group_id) {
+            group.collapsed = false;
+        }
+    }
 }
 
 fn valid_url(url: &str) -> bool {
@@ -428,6 +444,22 @@ mod tests {
         tabs.commit_tab(other, "https://example.com/late", "Tardif");
         assert!(tabs.tab_by_id(other).is_none());
         assert_eq!(tabs.active_id(), Some(first));
+    }
+
+    #[test]
+    fn drag_move_reassigns_a_specific_tab_without_changing_the_active_one() {
+        let mut tabs = Tabs::default();
+        tabs.create_group("Lecture").unwrap();
+        let group = tabs.groups[0].id;
+        let active = tabs.active_id().unwrap();
+        let other = tabs.add("https://example.com/x", "X", 0).unwrap();
+        tabs.move_tab(other, group);
+        assert_eq!(tabs.tab_by_id(other).unwrap().group_id, group);
+        assert_eq!(tabs.active_id(), Some(active));
+        tabs.move_tab(other, 0);
+        assert_eq!(tabs.tab_by_id(other).unwrap().group_id, 0);
+        tabs.move_tab(other, 9999);
+        assert_eq!(tabs.tab_by_id(other).unwrap().group_id, 0);
     }
 
     #[test]

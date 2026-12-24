@@ -25,11 +25,11 @@ export component BrowserTabPanel inherits Rectangle {
     callback save-group(int, string);
     callback delete-group(int);
     callback move-to-group(int);
+    callback drop-tab(string, int);
     callback toggle-panels;
-    private property <string> new-address;
     private property <string> group-name;
     private property <int> editing-group: 0;
-    private property <bool> show-category-form: false;
+    private property <bool> category-modal-open: false;
     // Panneau « verre » de 216 px de large (16 px de marge de chaque côté dans
     // la zone de 248 px réservée par la fenêtre principale).
     Glass {
@@ -56,6 +56,9 @@ export component BrowserTabPanel inherits Rectangle {
                         spacing: 0px;
                         Rectangle {
                             height: 32px;
+                            border-radius: 12px;
+                            background: category-drop.contains-drag ? root.accent.with-alpha(28%) : transparent;
+                            animate background { duration: Design.lightweight ? 0ms : 120ms; }
                             accessible-role: button;
                             accessible-label: (row.collapsed ? "Déplier " : "Replier ") + row.title;
                             accessible-action-default => { root.toggle-group(row.id); }
@@ -64,13 +67,16 @@ export component BrowserTabPanel inherits Rectangle {
                             Text { x: 30px; width: parent.width - 36px; height: parent.height; text: (row.collapsed ? "› " : "") + row.title + " (" + row.count + ")"; color: root.foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
                             category-keys := FocusScope { key-pressed(event) => { if event.text == "\n" || event.text == " " { root.toggle-group(row.id); return accept; } return reject; } }
                             cat-touch := TouchArea { mouse-cursor: pointer; clicked => { category-keys.focus(); root.toggle-group(row.id); } }
+                            category-drop := DropArea {
+                                can-drop(event) => { return event.mime-type == "simul-tab"; }
+                                dropped(event) => { root.drop-tab(event.data, row.id); }
+                            }
                         }
                         HorizontalLayout {
                             spacing: 3px;
                             alignment: start;
                             opacity: cat-touch.has-hover || category-keys.has-focus ? 1 : 0.35;
-                            Button { text: "Ranger ici"; accessible-label: "Ranger l'onglet actif dans " + row.title; enabled: root.active-name != ""; clicked => { root.move-to-group(row.id); } }
-                            if row.id != 0: Button { text: "✎"; accessible-label: "Renommer " + row.title; clicked => { root.editing-group = row.id; root.group-name = row.title; root.show-category-form = true; } }
+                            if row.id != 0: Button { text: "✎"; accessible-label: "Renommer " + row.title; clicked => { root.editing-group = row.id; root.group-name = row.title; root.category-modal-open = true; } }
                             if row.id != 0: Button { text: "×"; accessible-label: "Supprimer la catégorie " + row.title; clicked => { root.delete-group(row.id); if root.editing-group == row.id { root.editing-group = 0; root.group-name = ""; } } }
                         }
                     }
@@ -90,42 +96,61 @@ export component BrowserTabPanel inherits Rectangle {
                         forward-focus: tab-keys;
                         Text { x: 12px; width: parent.width - 14px; height: parent.height; text: (row.selected ? "● " : "") + row.title; color: row.selected ? root.accent : root.foreground; vertical-alignment: center; overflow: elide; }
                         tab-keys := FocusScope { key-pressed(event) => { if event.text == "\n" || event.text == " " { root.activate-tab(row.id); return accept; } return reject; } }
-                        tab-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if self.has-hover {
-                                    root.hover-tab(row.id, tab-row.absolute-position.y);
-                                } else {
-                                    root.leave-tab(row.id, tab-row.absolute-position.x, tab-row.absolute-position.y, tab-row.width, tab-row.height);
+                        DragArea {
+                            mime-type: "simul-tab";
+                            data: "" + row.id;
+                            tab-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                changed has-hover => {
+                                    if self.has-hover {
+                                        root.hover-tab(row.id, tab-row.absolute-position.y);
+                                    } else {
+                                        root.leave-tab(row.id, tab-row.absolute-position.x, tab-row.absolute-position.y, tab-row.width, tab-row.height);
+                                    }
                                 }
+                                clicked => { tab-keys.focus(); root.activate-tab(row.id); }
                             }
-                            clicked => { tab-keys.focus(); root.activate-tab(row.id); }
                         }
                     }
                     if !row.category: Button { x: parent.width - 28px; y: (parent.height - self.height) / 2; width: 24px; height: 24px; text: "×"; accessible-label: "Fermer l'onglet " + row.title; clicked => { root.close-tab(row.id); } }
                 }
         }
-        LineEdit { text <=> root.new-address; placeholder-text: "Adresse ou recherche…"; label: "Adresse du nouvel onglet"; }
         Button {
-            text: "Ajouter sans charger";
-            enabled: root.new-address != "";
-            clicked => { root.add-tab(root.new-address); root.new-address = ""; }
+            text: "+ Catégorie";
+            clicked => { root.editing-group = 0; root.group-name = ""; root.category-modal-open = true; }
         }
-        Button {
-            text: root.show-category-form ? "Masquer les formulaires" : "+ Catégorie";
-            clicked => { root.show-category-form = !root.show-category-form; if !root.show-category-form { root.editing-group = 0; root.group-name = ""; } }
-        }
-        if root.show-category-form || root.editing-group != 0: HorizontalLayout {
-            spacing: 4px;
-            LineEdit { text <=> root.group-name; placeholder-text: "Nom de catégorie…"; label: "Nom de la catégorie"; }
-            Button { text: root.editing-group == 0 ? "+" : "✓"; accessible-label: root.editing-group == 0 ? "Créer la catégorie" : "Renommer la catégorie";
-                enabled: root.group-name != "";
-                clicked => { root.save-group(root.editing-group, root.group-name); root.editing-group = 0; root.group-name = ""; root.show-category-form = false; }
-            }
-        }
-        if root.editing-group != 0: Button { text: "Annuler le renommage"; clicked => { root.editing-group = 0; root.group-name = ""; root.show-category-form = false; } }
-        if root.active-name != "": Text { text: "Actif : " + root.active-name; color: root.muted; overflow: elide; }
         if root.status != "": Text { text: root.status; color: root.muted; wrap: word-wrap; font-size: 11px; }
 
+    }
+    // Creation et renommage des categories dans un modal interne au panneau :
+    // la zone du panneau n'est jamais recouverte par WebView2.
+    if root.category-modal-open: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #03091299;
+        TouchArea { clicked => { root.category-modal-open = false; } }
+        Glass {
+            width: 204px; height: 196px;
+            x: (parent.width - self.width) / 2;
+            y: max(16px, (parent.height - self.height) / 2);
+            border-radius: 24px;
+            background: Design.lightweight ? Design.panel : Design.surface.brighter(112%);
+            TouchArea { }
+            VerticalLayout {
+                padding: 16px; spacing: 10px;
+                Text { text: root.editing-group == 0 ? "Nouvelle catégorie" : "Renommer la catégorie"; color: root.foreground; font-size: 16px; font-weight: 600; overflow: elide; }
+                LineEdit { text <=> root.group-name; placeholder-text: "Nom de la catégorie…"; label: "Nom de la catégorie"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Annuler"; clicked => { root.category-modal-open = false; root.editing-group = 0; root.group-name = ""; } }
+                    Button {
+                        text: root.editing-group == 0 ? "Créer" : "Renommer";
+                        accessible-label: root.editing-group == 0 ? "Créer la catégorie" : "Renommer la catégorie";
+                        primary: true;
+                        enabled: root.group-name != "";
+                        clicked => { root.save-group(root.editing-group, root.group-name); root.editing-group = 0; root.group-name = ""; root.category-modal-open = false; }
+                    }
+                }
+            }
+        }
     }
 }

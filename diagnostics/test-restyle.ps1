@@ -126,7 +126,7 @@ try {
     }
     $null=[RestyleTest]::MoveWindow($window,$area.Left+20,$area.Top+20,[int][math]::Min(1200*$scale+16,$area.Width-40),[int][math]::Min(760*$scale+40,$area.Height-40),$true)
     Click 'Onglets (1)'
-    Wait-Check 'Masquer le panneau libère la largeur de l accueil' { $null -eq (Find-Control 'Adresse du nouvel onglet') }
+    Wait-Check 'Masquer le panneau libère la largeur de l accueil' { $null -eq (Find-Control '+ Catégorie') }
     [RestyleTest]::Capture($window,(Join-Path $PSScriptRoot 'restyle-home.png'))
     Click 'Ajouter un raccourci'
     Wait-Check 'Formulaire d ajout accessible' { $null -ne (Find-Control 'Adresse du raccourci') }

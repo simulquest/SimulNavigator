@@ -113,6 +113,20 @@ impl Browser {
                 browser.refresh_tabs();
             }
         });
+        // Glisser-deposer d'un onglet sur l'en-tete d'une categorie : les
+        // donnees recues sont la chaine bornee du DragArea, a revalider ici.
+        let weak = Rc::downgrade(self);
+        ui.on_drop_browser_tab(move |data, group_id| {
+            if let Some(browser) = weak.upgrade()
+                && let Ok(tab_id) = data.trim().parse::<i32>()
+                && browser.tabs.borrow().tab_by_id(tab_id).is_some()
+            {
+                browser.hide_tab_preview();
+                browser.tabs.borrow_mut().move_tab(tab_id, group_id);
+                browser.save_tabs();
+                browser.refresh_tabs();
+            }
+        });
         let weak = Rc::downgrade(self);
         ui.on_tabs_layout_changed(move || {
             if let Some(browser) = weak.upgrade() {

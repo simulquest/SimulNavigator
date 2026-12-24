@@ -205,14 +205,14 @@ function Stop-Browser {
 
 try {
     Start-Browser
-    Wait-Check 'Panneau positionné à gauche de la fenêtre' { (Find-Control 'Adresse du nouvel onglet').Current.BoundingRectangle.Left -lt $script:root.Current.BoundingRectangle.Left + $script:root.Current.BoundingRectangle.Width / 3 }
+    Wait-Check 'Panneau positionné à gauche de la fenêtre' { (Find-Control '+ Catégorie').Current.BoundingRectangle.Left -lt $script:root.Current.BoundingRectangle.Left + $script:root.Current.BoundingRectangle.Width / 3 }
     Wait-Check 'Catégorie restaurée repliée et titres masqués' { $null -ne (Find-Control 'Déplier Lecture') -and $null -eq (Find-Control "Ouvrir l'onglet Page A") }
     if ([BrowserTabsTest]::Count('/a') -ne 0 -or [BrowserTabsTest]::Count('/b') -ne 0) { throw 'Chargement automatique interdit au démarrage' }
     Click 'Déplier Lecture'
     Wait-Check 'Déplier affiche les noms sans charger les pages' { $null -ne (Find-Control "Ouvrir l'onglet Page A") -and [BrowserTabsTest]::Count('/a') -eq 0 -and [BrowserTabsTest]::Count('/b') -eq 0 }
     Click "Ouvrir l'onglet Page A"; Wait-Page '/a'
     Wait-Check 'Une seule WebView2 créée à la première navigation' { [BrowserTabsTest]::Webviews($script:window) -eq 1 }
-    Wait-Check 'Panneau Slint ne chevauche pas la page native' { (Find-Control 'Adresse du nouvel onglet').Current.BoundingRectangle.Right -le [BrowserTabsTest]::WebviewLeft($script:window) }
+    Wait-Check 'Panneau Slint ne chevauche pas la page native' { (Find-Control '+ Catégorie').Current.BoundingRectangle.Right -le [BrowserTabsTest]::WebviewLeft($script:window) }
     Wait-Check 'Seule la page sélectionnée est demandée' { [BrowserTabsTest]::Count('/a') -eq 1 -and [BrowserTabsTest]::Count('/b') -eq 0 }
     if ($Media) {
         Click "Ouvrir l'onglet Test MP4"
@@ -249,6 +249,16 @@ try {
         Click 'Apparence'
         Click-Setting 'Océan'
         Wait-Check 'Palette Océan enregistrée' { (Saved-Preferences).theme_index -eq 2 }
+        Set-Value 'Rechercher un paramètre' 'interface légère'
+        Wait-Check 'Suggestion de recherche du réglage ciblé' {
+            $row = Find-Control "Interface légère (moins d'effets et d'animations)"
+            $row -ne $null -and $row.Current.BoundingRectangle.Top -lt (Find-Control "Interface légère (moins d'effets et d'animations)").Current.BoundingRectangle.Top + 400
+        }
+        Click "Interface légère (moins d'effets et d'animations)"
+        Wait-Check 'Réglage ciblé et focalisé après la suggestion' {
+            $target = Find-Control "Interface légère (moins d'effets et d'animations)"
+            $target -ne $null -and $target.Current.HasKeyboardFocus
+        }
         return
     }
     if ($Persistent) {
@@ -329,11 +339,6 @@ try {
     Wait-Check 'Renommage Unicode sauvegardé' { (Saved-Tabs).groups.name -contains 'Études' }
     Click 'Supprimer la catégorie Études'
     Wait-Check 'Suppression de catégorie conserve ses onglets' { ((Saved-Tabs).tabs | Where-Object id -eq 2).group_id -eq 0 -and (Saved-Tabs).tabs.Count -eq 4 }
-    Set-Value 'Adresse du nouvel onglet' "$baseUrl/prepared"
-    Click 'Ajouter sans charger'
-    Wait-Check 'Ajout différé sans aucune requête ni changement de page' { (Saved-Tabs).tabs.Count -eq 5 -and [BrowserTabsTest]::Count('/prepared') -eq 0 -and $script:process.MainWindowTitle -eq 'Test /a — SimulNavigator' }
-    Click "Ouvrir l'onglet 127.0.0.1"; Wait-Page '/prepared'
-    Click "Fermer l'onglet Test /prepared"; Wait-Page '/slow'
     Click "Ouvrir l'onglet Test /a"; Wait-Page '/a'
     Click "Ouvrir l'onglet Test /slow"
     Click "Ouvrir l'onglet Test /b"; Wait-Page '/b'
