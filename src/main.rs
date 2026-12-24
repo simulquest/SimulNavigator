@@ -2977,9 +2977,9 @@ impl Browser {
             ui.set_allow_microphone(true);
             ui.set_allow_camera(true);
             ui.set_media_permissions_status(if saved {
-                "Micro et caméra activés. Confirmez l’accès sur le site voulu et vérifiez les réglages de confidentialité Windows."
+                "Micro et caméra activés. Si le site est encore refusé, vérifiez les réglages de confidentialité Windows pour les applications de bureau."
             } else {
-                "Microphone et caméra autorisés pour cette session ; sauvegarde impossible. Windows peut encore demander son autorisation."
+                "Microphone et caméra autorisés pour cette session ; sauvegarde impossible. Vérifiez aussi les réglages de confidentialité Windows."
             }.into());
             ui.set_preferences_status(
                 if saved {
@@ -3656,7 +3656,7 @@ mod tests {
     }
 
     #[test]
-    fn media_permissions_prompt_while_other_permissions_stay_denied() {
+    fn media_permissions_allow_enabled_and_keep_others_denied() {
         let denied = media::MediaPermissions::new(false, false, false);
         for kind in [
             PermissionKind::Camera,
@@ -3676,7 +3676,7 @@ mod tests {
         ] {
             assert_eq!(
                 web_permission_response(&allowed, kind),
-                PermissionResponse::Default
+                PermissionResponse::Allow
             );
         }
         for kind in [

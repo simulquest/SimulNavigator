@@ -1,4 +1,11 @@
-# SimulNavigator 0.4.1 — Plan d’implémentation et validation
+# SimulNavigator 0.4.2 — Plan d’implémentation et validation
+
+## Correctifs autorisations et barre d’onglets (0.4.2)
+
+- [x] **Micro et caméra réellement accessibles** : quand un accès est activé dans Settings, la réponse WebView2 passe de `Default` à `Allow` (avec `SavesInProfile(false)` pour que la désactivation reprenne effet) ; les autres permissions restent refusées.
+- [x] **Bouton de pliage des onglets près de Retour** : la capsule de navigation garde toujours le bouton `panel.svg` à côté de la flèche Retour, avec les libellés « Masquer les onglets (n) » / « Afficher les onglets (n) » ; en dehors du navigateur, il ouvre celui-ci avec la barre latérale.
+- [ ] Validation Windows 0.4.2 : tests unitaires, Clippy strict, build release, diagnostics interface dont `getUserMedia` refusé puis autorisé et pliage/dépliage de la barre des onglets.
+- [ ] Publier SimulNavigator.exe 0.4.2 (version stable la plus récente) et consigner le SHA-256 et les validations.
 
 ## Barre de recherche unifiée (0.4.1)
 
@@ -26,7 +33,7 @@
 ## Correctif « verre liquide » (theme-correctif/)
 
 - [x] **Fond et verre** : composant `Glass` (dégradé translucide, liseré supérieur, ombre douce) dans `design.slint`, halos haut-droit/bas-gauche conservés, mode léger plein sans ombre ni liseré.
-- [x] **Barre** : trois capsules de verre de 44 px séparées de 10 px avec marges de 16 px (hauteur totale 76 px synchronisée avec `TOOLBAR_HEIGHT`) ; boutons d’icône 30 × 30. Le bouton « Onglets (n) » est en tête du panneau quand il est ouvert et reste dans la capsule de navigation quand il est fermé.
+- [x] **Barre** : trois capsules de verre de 44 px séparées de 10 px avec marges de 16 px (hauteur totale 76 px synchronisée avec `TOOLBAR_HEIGHT`) ; boutons d’icône 30 × 30. Le bouton « Onglets (n) » reste en tête du panneau et un bouton « Masquer/Afficher les onglets (n) » est toujours placé près de Retour dans la capsule de navigation.
 - [x] **Onglets** : panneau de verre de 216 px (zone réservée 248 px), lignes de 38 px, onglet actif en carte claire, « × » compact, actions de catégorie renforcées au survol/focus, formulaire de catégorie replié derrière « + Catégorie ».
 - [x] **Accueil** : colonne centrée, salutation 46 px en graisse 200, tuiles de raccourcis 64 × 64 (rayon 22, espace 30, libellé dessous), liste récente de 520 px en cartes de rayon 20 espacées de 12 px, dialogue d’ajout et défilement conservés.
 - [x] **Historique et téléchargements** : colonne centrée de 760 px, titres 34 px en graisse 200, cartes de verre de rayon 20, barre de progression de 4 px en dégradé.
@@ -55,10 +62,10 @@ Les cases cochées indiquent les travaux réalisés. Les contrôles manuels rest
 ## 2. Autorisations
 
 - [x] Refuser les nouvelles demandes de micro et caméra par défaut. Le bouton de Settings active les deux et enregistre ce choix. Les interrupteurs permettent de les gérer séparément.
-- [x] Pour un accès activé, laisser WebView2 gérer le consentement par site (`Default`). Fournir des raccourcis vers la confidentialité Windows et un réglage indépendant de partage d’écran (`ScreenCaptureStarting` sur les runtimes compatibles).
+- [x] Pour un accès activé, accorder directement la permission au site (`Allow`) : WebView2 ne présente pas de dialogue fiable pour le micro et la caméra dans ce contexte. `SavesInProfile(false)` empêche l’accord ou le refus de devenir permanent dans le profil du site. Fournir des raccourcis vers la confidentialité Windows et un réglage indépendant de partage d’écran (`ScreenCaptureStarting` sur les runtimes compatibles).
 - [x] Tester les décisions et la sérialisation des préférences.
 - [x] Activer le bouton dans Settings sous Windows et vérifier que les préférences enregistrées autorisent le micro et la caméra et laissent le partage d’écran désactivé.
-- [ ] Essayer `getUserMedia` avec des périphériques réels, avant et après activation, puis avec l’accès refusé par Windows. Fermer la page pour arrêter un flux existant.
+- [ ] Essayer `getUserMedia` avec des périphériques réels, avant et après activation, puis avec l’accès refusé par Windows. Fermer la page pour arrêter un flux existant. (Le diagnostic Windows vérifie déjà `getUserMedia` avec un périphérique simulé : refus par défaut puis autorisation après activation.)
 
 ## 3. Onglets persistants
 

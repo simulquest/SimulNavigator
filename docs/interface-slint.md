@@ -174,14 +174,14 @@ export global Design {
 | --- | --- | --- | --- |
 | `page-title` | `in string` | `"SimulNavigator"` | Titre OS (`title: root.page-title`) |
 | `dark` | `in-out bool` | `true` | Thème courant (libellés) |
-| `address-focused` | `out bool` | — | `address-input.has-focus` |
+| `address-focused` | `out bool` | — | Focus du champ d’adresse, ou de la recherche de paramètres dans Settings |
 | `toolbar-visible` | `in bool` | `true` | Barre visible ; pilote `toolbar-height` et la visibilité du panneau d’onglets |
 | `toolbar-height` | `out length` | `48px` si visible sinon `0px` | Synchronisé avec `TOOLBAR_HEIGHT` pour les bornes WebView |
 | `address-left`, `address-top`, `address-width`, `address-height` | `out length` | — | Position du champ d’adresse ; le Rust y aligne `SuggestionsWindow` |
 | `active-tab` | `in-out int` | `0` | `0` Navigateur, `1` Historique, `2` Assistant (jamais stocké), `3` Settings, `4` Téléchargements, `5` Email |
 | `tabs-visible` | `in-out bool` | `true` | Affiche/masque le panneau d’onglets |
 | `sidebar-width` | `out length` | `248px` si `active-tab == 0 && tabs-visible && toolbar-visible`, sinon `0px` | **Lu par le Rust** (`content_bounds_with_sidebar`, détection survol) |
-| `settings-section` | `private int` | `0` | `0` Général, `1` Vidéos, `2` IA, `3` Mots de passe |
+| `settings-section` | `private int` | `0` | `0` Général, `1` Bloqueur, `2` Autorisations, `3` Apparence, `4` Raccourcis, `5` Vidéos, `6` Intégration IA, `7` Mots de passe |
 | `confirm-clear` | `private bool` | `false` | Confirmation d’effacement de l’historique |
 
 **Barre d’adresse / navigation**
@@ -203,7 +203,7 @@ export global Design {
 | Propriété | Type | Rôle |
 | --- | --- | --- |
 | `browser-tab-rows` | `in [TabTreeRow]` | Arbre catégories + onglets |
-| `browser-tab-count` | `in int` | Compteur du bouton « Onglets (n) » |
+| `browser-tab-count` | `in int` | Compteur des boutons « Onglets (n) » / « Masquer les onglets (n) » |
 | `active-browser-tab-name` | `in string` | « Actif : … » en bas du panneau |
 | `tabs-status` | `in string` | Message de statut sous la liste |
 
@@ -311,7 +311,7 @@ export global Design {
 La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.width-16 spacing=2`). Son fond arrondi de 42 px utilise `Design.panel`, `Design.shadow` et `root.border`.
 
 1. `NavButton` 34×36, rayon 18, avec libellé accessible :
-   - `icons/panel.svg` « Onglets (n) » revient au navigateur et bascule `tabs-visible` ;
+   - `icons/panel.svg` reste toujours placé près de `Retour` : « Masquer les onglets (n) » replie le panneau s’il est ouvert, « Afficher les onglets (n) » le déplie, et « Onglets (n) » revient au navigateur puis l’affiche depuis un autre onglet ;
    - `icons/back.svg` « Retour (Alt+←) » (`can-go-back`)
    - `icons/forward.svg` « Avancer (Alt+→) » (`can-go-forward`)
    - `icons/reload.svg` « Actualiser (F5) »
@@ -350,7 +350,7 @@ La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.w
   - **barre latérale gauche** (`settings-rail-visible`, `Glass` 204 px, rayon 24) : titre « Réglages » (22 px/200) et bouton pour masquer la navigation ; huit boutons de section de taille uniforme (`horizontal-stretch: 1`, `primary` sur la section active) : Général (`0`), Bloqueur (`1`), Autorisations (`2`), Apparence (`3`), Raccourcis (`4`), Vidéos (`5`), Intégration IA (`6`), Mots de passe (`7`, appelle `clear-credential-editor()`) ;
   - si la barre est masquée, bouton d’affichage en tête de la rangée ;
   - **contenu** : `ScrollView` extensible, `VerticalLayout padding 24 spacing 14`. La recherche de paramètres est désormais la barre d’adresse de la fenêtre (pas de champ séparé dans cette page). Chaque section est dans un `Rectangle` dont la hauteur vaut `section.min-height` quand active sinon `0px`, avec `clip: true; vertical-stretch: 0` (astuce Slint pour ne pas construire/mesurer les sections cachées — à conserver pour les performances et la taille des constructeurs). `go-to-setting(section, target)` bascule la section, met `settings-highlight` et `settings-pending-focus` sur la cible (surlignage 3,5 s, focus différé de 80 ms), et vide la requête de recherche :
-    - **Général (0)** : « Bloqueur de publicités » (22 px) + description + bouton activer/désactiver + mode renforcé + statut + compteur + bouton par site + « Masquer un élément… » + règles personnalisées + `TextEdit` 72 px pour listes personnalisées + enregistrer/mettre à jour + note ; « Historique de navigation » (22 px) + état + bouton pause/reprise + statut ; « Barre de navigation sur les sites » (22 px) + cases `hide-on-sites`, `address-suggestions`, `suspend-hidden-pages`, `persistent-tabs` ; « Autorisations du navigateur » + cases microphone/caméra/capture d’écran + boutons « Autoriser le micro et la caméra » et paramètres Windows + `media-permissions-status` ; « Raccourci vers l’assistant » (18/600) + case + « Ctrl + » + `LineEdit` (`ai-shortcut-key`) ; case recherche + « Ctrl + » + `LineEdit` (`find-shortcut-key`) ; cases `ctrl-navigation`, `alt-navigation` ; bouton « Enregistrer » + `preferences-status` ; « Apparence » (22 px) + case « Interface légère (moins d’effets et d’animations) » + six thèmes intégrés + thème personnalisé JSON + bouton thème (« Activer le thème clair »/« sombre ») ; « Navigateur » (22 px) + bouton « Définir SimulNavigator par défaut » + `default-browser-status`.
+    - **Général (0)** : « Bloqueur de publicités » (22 px) + description + bouton activer/désactiver + mode renforcé + statut + compteur + bouton par site + « Masquer un élément… » + règles personnalisées + `TextEdit` 72 px pour listes personnalisées + enregistrer/mettre à jour + note ; « Historique de navigation » (22 px) + état + bouton pause/reprise + statut ; « Barre de navigation sur les sites » (22 px) + cases `hide-on-sites`, `address-suggestions`, `suspend-hidden-pages`, `persistent-tabs` ; « Autorisations du navigateur » + cases microphone/caméra/capture d’écran + boutons « Autoriser le micro et la caméra » et paramètres Windows + `media-permissions-status` (un accès activé est accordé directement aux sites, un accès désactivé est refusé) ; « Raccourci vers l’assistant » (18/600) + case + « Ctrl + » + `LineEdit` (`ai-shortcut-key`) ; case recherche + « Ctrl + » + `LineEdit` (`find-shortcut-key`) ; cases `ctrl-navigation`, `alt-navigation` ; bouton « Enregistrer » + `preferences-status` ; « Apparence » (22 px) + case « Interface légère (moins d’effets et d’animations) » + six thèmes intégrés + thème personnalisé JSON + bouton thème (« Activer le thème clair »/« sombre ») ; « Navigateur » (22 px) + bouton « Définir SimulNavigator par défaut » + `default-browser-status`.
     - **Vidéos (1)** : « Vidéos en plein écran » (22 px) + case « Masquer automatiquement la barre en plein écran » (`hide-on-videos`) + « Enregistrer » + statut.
     - **Intégration IA (2)** : « Settings · Intégration IA » (24/600) ; libellés + `LineEdit` pour `ai-endpoint` (placeholder `https://api.openai.com/v1`), `ai-model`, `ai-key` (`input-type: password`) ; boutons « Enregistrer les paramètres » (désactivé si `ai-busy`), « Ouvrir l’assistant » (`select-tab(2)`) ; `settings-status`.
     - **Mots de passe (3)** : titre 24/600 ; libellé ajout/modification ; `LineEdit` origine (`https://exemple.com`, lecture seule en édition), `LineEdit` identifiant, `PasswordEdit` ; boutons « Sauvegarder l’identifiant » (activé si coffre dispo et 3 champs non vides), « Nouvel identifiant », « Importer un CSV… » ; confirmation d’enregistrement repliée ; `credentials-status` ; `LineEdit` filtre ; confirmation de suppression repliée ; état vide ; `ListView` hauteur 320 px, lignes 84 px rayon 10 fond `root.field`, origine en `accent`, identifiant en `foreground`, boutons « Modifier » / « Supprimer ».

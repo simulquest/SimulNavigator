@@ -46,13 +46,16 @@ impl MediaPermissions {
         self.display_capture.load(Ordering::Relaxed)
     }
 
-    /// L'activation autorise le dialogue WebView2 par site. Un interrupteur
-    /// global ne doit jamais donner silencieusement le micro à tous les sites.
+    /// Les autorisations média activées dans Settings sont accordées directement
+    /// aux sites : laisser WebView2 en état `Default` ne présente pas de dialogue
+    /// fiable pour le micro/caméra dans ce contexte et la demande est refusée.
+    /// Toute autre permission reste refusée, et `SavesInProfile(false)` empêche
+    /// WebView2 de mémoriser un accord après désactivation du réglage.
     pub fn response(&self, kind: PermissionKind) -> PermissionResponse {
         match kind {
-            PermissionKind::Microphone if self.microphone() => PermissionResponse::Default,
-            PermissionKind::Camera if self.camera() => PermissionResponse::Default,
-            PermissionKind::DisplayCapture if self.display_capture() => PermissionResponse::Default,
+            PermissionKind::Microphone if self.microphone() => PermissionResponse::Allow,
+            PermissionKind::Camera if self.camera() => PermissionResponse::Allow,
+            PermissionKind::DisplayCapture if self.display_capture() => PermissionResponse::Allow,
             _ => PermissionResponse::Deny,
         }
     }
@@ -414,11 +417,11 @@ mod tests {
         let both = MediaPermissions::new(true, true, false);
         assert_eq!(
             both.response(PermissionKind::Camera),
-            PermissionResponse::Default
+            PermissionResponse::Allow
         );
         assert_eq!(
             both.response(PermissionKind::Microphone),
-            PermissionResponse::Default
+            PermissionResponse::Allow
         );
         assert_eq!(
             both.response(PermissionKind::DisplayCapture),

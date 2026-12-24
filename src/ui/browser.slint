@@ -580,15 +580,29 @@ export component BrowserWindow inherits Window {
             height: 44px;
             width: parent.width - 32px;
             spacing: 10px;
-            // Capsule de navigation. Le bouton du panneau reste ici seulement
-            // quand le panneau est fermé ; ouvert, il est en tête du panneau.
+            // Capsule de navigation : le bouton du panneau reste toujours à côté
+            // de la flèche Retour pour plier/déplier la barre d'onglets.
             Glass {
-                width: root.tabs-visible && root.active-tab == 0 ? 148px : 182px;
+                width: 182px;
                 border-radius: 22px;
                 HorizontalLayout {
                     padding: 7px;
                     spacing: 4px;
-            if !(root.tabs-visible && root.active-tab == 0): NavButton { icon: @image-url("icons/panel.svg"); label: "Onglets (" + root.browser-tab-count + ")"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { if root.active-tab != 0 { root.select-tab(0); } else { root.tabs-visible = true; } } }
+            NavButton {
+                icon: @image-url("icons/panel.svg");
+                label: (root.active-tab == 0 ? (root.tabs-visible ? "Masquer les onglets (" : "Afficher les onglets (") : "Onglets (") + root.browser-tab-count + ")";
+                foreground: root.foreground;
+                hover-background: root.hover;
+                accent: root.accent;
+                clicked => {
+                    if root.active-tab != 0 {
+                        root.tabs-visible = true;
+                        root.select-tab(0);
+                    } else {
+                        root.tabs-visible = !root.tabs-visible;
+                    }
+                }
+            }
             NavButton { icon: @image-url("icons/back.svg"); label: "Retour (Alt+←)"; enabled: root.can-go-back; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(0); } }
             NavButton { icon: @image-url("icons/forward.svg"); label: "Avancer (Alt+→)"; enabled: root.can-go-forward; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(1); } }
             NavButton { icon: @image-url("icons/reload.svg"); label: "Actualiser (F5)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(2); } }
@@ -1006,7 +1020,7 @@ Text { text: "Bloqueur de publicités"; color: root.foreground; font-size: 22px;
                     permissions-settings := VerticalLayout {
                     spacing: 14px;
 Text { text: "Autorisations du navigateur"; color: root.foreground; font-size: 22px; }
-                    Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site."; color: root.muted; wrap: word-wrap; }
+                    Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés (vérifiez aussi les réglages de confidentialité Windows)."; color: root.muted; wrap: word-wrap; }
                     opt-micro := OptionSwitch { focus-requested: root.settings-pending-focus == "micro-switch"; label: "Autoriser le microphone"; highlighted: root.settings-highlight == "micro-switch"; checked <=> root.allow-microphone; }
                     opt-camera := OptionSwitch { focus-requested: root.settings-pending-focus == "camera-switch"; label: "Autoriser la caméra"; highlighted: root.settings-highlight == "camera-switch"; checked <=> root.allow-camera; }
                     opt-capture := OptionSwitch { focus-requested: root.settings-pending-focus == "capture-switch"; label: "Autoriser la capture d'écran"; highlighted: root.settings-highlight == "capture-switch"; checked <=> root.allow-display-capture; }

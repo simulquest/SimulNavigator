@@ -102,7 +102,16 @@ public static class BrowserTabsTest {
                 while (!String.IsNullOrEmpty(reader.ReadLine())) { }
                 requests.AddOrUpdate(route,1,delegate(string key,int count) { return count+1; });
                 if (route=="/slow") Thread.Sleep(1800);
-                var body=Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>Test " + route + "</title><h1>" + route + "</h1><a href='/a2'>Suivante</a><button onclick=\"window.open('/popup-target','_blank')\">Ouvrir une autre page</button>");
+                var html = route.StartsWith("/media")
+                    ? "<!doctype html><meta charset=utf-8><title>Test média</title><h1>Test média</h1><script>"
+                      + "async function probe(){try{"
+                      + "const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:true});"
+                      + "stream.getTracks().forEach(t=>t.stop());"
+                      + "document.title='Media OK';"
+                      + "}catch(e){document.title='Media '+e.name;}}"
+                      + "probe();</script>"
+                    : "<!doctype html><meta charset=utf-8><title>Test " + route + "</title><h1>" + route + "</h1><a href='/a2'>Suivante</a><button onclick=\"window.open('/popup-target','_blank')\">Ouvrir une autre page</button>";
+                var body=Encoding.UTF8.GetBytes(html);
                 var header=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.Length + "\r\n\r\n");
                 stream.Write(header,0,header.Length); stream.Write(body,0,body.Length);
             }
@@ -198,6 +207,7 @@ function Start-Browser {
     $info.FileName=$ExecutablePath; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
     $info.EnvironmentVariables['SIMUL_NAVIGATOR_DATA_DIR']=$profile
     $info.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER']=$profile
+    $info.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']='--use-fake-device-for-media-stream'
     $info.RedirectStandardError=$true
     $script:process=[System.Diagnostics.Process]::Start($info)
     $script:stderr=$script:process.StandardError.ReadToEndAsync()
@@ -218,6 +228,15 @@ try {
     Start-Browser
     Wait-Check 'Panneau positionné à gauche de la fenêtre' { (Find-Control '+ Catégorie').Current.BoundingRectangle.Left -lt $script:root.Current.BoundingRectangle.Left + $script:root.Current.BoundingRectangle.Width / 3 }
     Wait-Check 'Catégorie restaurée repliée et titres masqués' { $null -ne (Find-Control 'Déplier Lecture') -and $null -eq (Find-Control "Ouvrir l'onglet Page A") }
+    $tabCount = (Saved-Tabs).tabs.Count
+    Click-Pointer "Masquer les onglets ($tabCount)"
+    Wait-Check 'Barre des onglets pliable depuis le bouton près de Retour' {
+        $null -ne (Find-Control "Afficher les onglets ($tabCount)") -and $null -eq (Find-Control '+ Catégorie')
+    }
+    Click-Pointer "Afficher les onglets ($tabCount)"
+    Wait-Check 'Barre des onglets réaffichée depuis le bouton près de Retour' {
+        $null -ne (Find-Control "Masquer les onglets ($tabCount)") -and $null -ne (Find-Control '+ Catégorie')
+    }
     if ([BrowserTabsTest]::Count('/a') -ne 0 -or [BrowserTabsTest]::Count('/b') -ne 0) { throw 'Chargement automatique interdit au démarrage' }
     Click 'Déplier Lecture'
     Wait-Check 'Déplier affiche les noms sans charger les pages' { $null -ne (Find-Control "Ouvrir l'onglet Page A") -and [BrowserTabsTest]::Count('/a') -eq 0 -and [BrowserTabsTest]::Count('/b') -eq 0 }
@@ -247,18 +266,32 @@ try {
         Wait-Check 'Retour sans persistance : une seule vue et page rechargée' {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
+        Navigate '/media'
+        Wait-Check 'Micro et caméra refusés quand le réglage est désactivé' {
+            $script:process.MainWindowTitle -eq 'Media NotAllowedError — SimulNavigator'
+        }
         Click 'Settings'
         Wait-Check "Barre d'adresse remplacée par la recherche de paramètres" {
             $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
         }
         Click-Pointer 'Autorisations'
         Wait-Check 'Section Autorisations ouverte au clic' {
-            $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site.')
+            $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés (vérifiez aussi les réglages de confidentialité Windows).')
         }
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
             $prefs = Saved-Preferences
             $prefs.allow_microphone -and $prefs.allow_camera -and !$prefs.allow_display_capture
+        }
+        Click "Onglets ($tabCount)"
+        Wait-Check 'Retour au navigateur après activation des autorisations' { $null -ne (Find-Control 'Recherche ou adresse web') }
+        Navigate '/media?ok=1'
+        Wait-Check 'Micro et caméra autorisés pour le site après activation' {
+            $script:process.MainWindowTitle -eq 'Media OK — SimulNavigator'
+        }
+        Click 'Settings'
+        Wait-Check "Barre d'adresse remplacée par la recherche de paramètres après le test média" {
+            $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
         }
         # Via la recherche de parametres : « ocean » mene a la section Apparence.
         Set-Value 'Rechercher un paramètre' 'océan'
