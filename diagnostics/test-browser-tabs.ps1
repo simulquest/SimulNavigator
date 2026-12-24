@@ -243,10 +243,11 @@ try {
             $prefs = Saved-Preferences
             $prefs.allow_microphone -and $prefs.allow_camera -and !$prefs.allow_display_capture
         }
-        # Revenir en haut : les boutons de section sont hors viewport apres le
-        # defilement des autorisations et ne sont plus dans l'arbre visible.
+        # Via la recherche de parametres : « ocean » mene a la section Apparence.
+        Set-Value 'Rechercher un paramètre' 'océan'
+        Wait-Check 'Suggestion Apparence pour océan' { $null -ne (Find-Control 'Thème de couleur') }
+        Click 'Thème de couleur'
         for ($i = 0; $i -lt 12; $i++) { [BrowserTabsTest]::ScrollUp($script:window); Start-Sleep -Milliseconds 60 }
-        Click 'Apparence'
         Click-Setting 'Océan'
         Wait-Check 'Palette Océan enregistrée' { (Saved-Preferences).theme_index -eq 2 }
         Set-Value 'Rechercher un paramètre' 'interface légère'
