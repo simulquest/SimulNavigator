@@ -237,7 +237,9 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
-        Click 'Autorisations'
+        Set-Value 'Rechercher un paramètre' 'micro'
+        Wait-Check 'Suggestion micro visible' { $null -ne (Find-Control 'Autoriser le microphone') }
+        Click 'Autoriser le microphone'
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
             $prefs = Saved-Preferences

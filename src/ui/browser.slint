@@ -479,7 +479,6 @@ export component BrowserWindow inherits Window {
     callback credential-filled(int, int, bool);
     changed credential-filter => { root.filter-credentials(); }
     private property <int> settings-section: 0;
-    private property <bool> settings-rail-visible: true;
     in-out property <string> settings-query: "";
     in property <[SettingsSuggestionRow]> settings-suggestions;
     callback settings-search-changed(string);
@@ -926,11 +925,7 @@ export component BrowserWindow inherits Window {
                     VerticalLayout {
                         padding: 14px;
                         spacing: 8px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { text: "Réglages"; color: root.foreground; font-size: 22px; font-weight: 200; horizontal-stretch: 1; vertical-alignment: center; }
-                            Button { width: 28px; text: "«"; accessible-label: "Masquer la navigation des réglages"; clicked => { root.settings-rail-visible = false; } }
-                        }
+                        Text { text: "Réglages"; color: root.foreground; font-size: 22px; font-weight: 200; }
                         Button { text: "Général"; horizontal-stretch: 1; primary: root.settings-section == 0; clicked => { root.settings-section = 0; } }
                         Button { text: "Bloqueur"; horizontal-stretch: 1; primary: root.settings-section == 1; clicked => { root.settings-section = 1; } }
                         Button { text: "Autorisations"; horizontal-stretch: 1; primary: root.settings-section == 2; clicked => { root.settings-section = 2; } }
