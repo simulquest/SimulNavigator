@@ -237,6 +237,9 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
+        Wait-Check "Barre d'adresse remplacée par la recherche de paramètres" {
+            $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
+        }
         Set-Value 'Rechercher un paramètre' 'micro'
         Wait-Check 'Suggestion micro visible' { $null -ne (Find-Control 'Autoriser le microphone') }
         Click 'Autoriser le microphone'
