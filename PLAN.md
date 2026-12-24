@@ -1,4 +1,14 @@
-# SimulNavigator 0.4.2 — Plan d’implémentation et validation
+# SimulNavigator 0.4.3 — Plan d’implémentation et validation
+
+## Actions compactes et accès micro des applications de bureau (0.4.3)
+
+- [x] **Historique** : l’action « Ouvrir » de chaque ligne est remplacée par un bouton d’icône seul `NavButton` 30 × 30 (`icons/open.svg`), identique pour toutes les lignes et aligné à l’extrémité droite grâce au texte extensible ; le libellé accessible « Ouvrir <adresse> » et l’activation clavier sont conservés.
+- [x] **Téléchargements** : l’action « Ouvrir le dossier » devient le même bouton d’icône compact 30 × 30 (`icons/folder.svg`), aligné à droite de la rangée après un espace extensible, avec libellé accessible conservé.
+- [x] **Microphone et caméra** : SimulNavigator est une application de bureau Win32 classique et n’apparaît pas dans la liste des applications individuelles de Windows ; les réglages, statuts et le README expliquent désormais qu’il faut activer l’interrupteur global « Laisser les applications de bureau accéder au microphone » (ou à la caméra) en bas de Confidentialité et sécurité → Microphone / Caméra. Les URI `ms-settings:privacy-microphone` et `ms-settings:privacy-webcam` sont vérifiées par un test unitaire.
+- [x] `cargo fmt --check`, `git diff --check` et Clippy Windows strict (`--all-targets -D warnings`) réussis localement.
+- [x] [Validation Windows 0.4.3](https://github.com/simulquest/SimulNavigator/actions/runs/51652725766) : 131 tests unitaires Windows réussis, compilation native et 61 contrôles d’interface (dont actions Ouvrir compactes, icône seule et alignées à droite pour l’historique et le dossier de téléchargement, puis `getUserMedia` simulé et navigation).
+- [x] Compilation release Windows x64 (`cargo xwin build --locked --release`) et copie de `SimulNavigator.exe` : SHA-256 `143a412190f0512c24a3ba4cea9744c348142082b3d48896056b4bb0e305fa41`.
+- [ ] Publier `v0.4.3`, vérifier le SHA-256 du binaire publié et consigner les liens.
 
 ## Correctifs autorisations et barre d’onglets (0.4.2)
 
