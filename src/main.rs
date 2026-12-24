@@ -2660,6 +2660,14 @@ impl Browser {
             return;
         }
         if action == 4 {
+            // Dans les Settings, Ctrl+L reste sur place : la barre d'adresse
+            // y sert de recherche de parametres.
+            if self.ui.upgrade().is_some_and(|ui| ui.get_active_tab() == 3) {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.invoke_focus_address();
+                }
+                return;
+            }
             self.select_tab(0);
             if let Some(content) = self.content() {
                 let _ = content.focus_parent();

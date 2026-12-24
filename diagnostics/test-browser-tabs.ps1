@@ -237,6 +237,9 @@ try {
             [BrowserTabsTest]::Webviews($script:window) -eq 1 -and [BrowserTabsTest]::Count('/a') -eq 2
         }
         Click 'Settings'
+        Wait-Check 'Barre d’adresse remplacée par la recherche de paramètres' {
+            $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
+        }
         Click 'Autorisations'
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
@@ -259,6 +262,14 @@ try {
         Wait-Check 'Réglage ciblé et focalisé après la suggestion' {
             $target = Find-Control "Interface légère (moins d'effets et d'animations)"
             $target -ne $null -and $target.Current.HasKeyboardFocus
+        }
+        Click 'Masquer la navigation des réglages'
+        Wait-Check 'Navigation latérale des réglages masquable' {
+            $null -eq (Find-Control 'Général') -and $null -ne (Find-Control 'Afficher la navigation des réglages')
+        }
+        Click 'Afficher la navigation des réglages'
+        Wait-Check 'Navigation latérale des réglages réaffichée' {
+            $null -ne (Find-Control 'Général') -and $null -eq (Find-Control 'Afficher la navigation des réglages')
         }
         return
     }

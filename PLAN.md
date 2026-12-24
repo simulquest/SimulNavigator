@@ -1,4 +1,9 @@
-# SimulNavigator 0.4.0 — Plan d’implémentation et validation
+# SimulNavigator 0.4.1 — Plan d’implémentation et validation
+
+## Barre de recherche unifiée (0.4.1)
+
+- [x] La barre de recherche propre aux Settings est supprimée : la barre d’adresse par défaut devient « Rechercher un paramètre » uniquement dans les Settings (placeholder, libellé accessible, saisie et Entrée adaptés, sélecteur de moteur et étoile masqués), avec ses suggestions ancrées sous le champ. Hors des Settings, la même barre redevient l’adresse web. Ctrl+L reste dans les Settings pour focaliser la recherche sans quitter la page.
+- [x] **Navigation latérale repliable** : bouton dans l’en-tête de la barre latérale des Settings pour la masquer, bouton en tête du contenu pour la réafficher.
 
 ## Réglages cherchables, navigation latérale et panneau d’onglets retravaillé
 

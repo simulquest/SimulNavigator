@@ -329,7 +329,7 @@ export component BrowserWindow inherits Window {
     in property <bool> has-error;
     in property <string> status: "Prêt à explorer";
     in-out property <bool> dark: true;
-    out property <bool> address-focused: address-input.has-focus;
+    out property <bool> address-focused: root.active-tab == 3 ? settings-search-input.has-focus : address-input.has-focus;
     in property <bool> toolbar-visible: true;
     out property <length> toolbar-height: root.toolbar-visible ? 76px : 0px;
     callback search(string, int);
@@ -479,6 +479,7 @@ export component BrowserWindow inherits Window {
     callback credential-filled(int, int, bool);
     changed credential-filter => { root.filter-credentials(); }
     private property <int> settings-section: 0;
+    private property <bool> settings-rail-visible: true;
     in-out property <string> settings-query: "";
     in property <[SettingsSuggestionRow]> settings-suggestions;
     callback settings-search-changed(string);
@@ -520,10 +521,17 @@ export component BrowserWindow inherits Window {
     private property <color> accent: Design.accent;
 
     public function focus-address() {
-        address-input.focus();
-        address-input.select-all();
+        if root.active-tab == 3 {
+            settings-search-input.focus();
+            settings-search-input.select-all();
+        } else {
+            address-input.focus();
+            address-input.select-all();
+        }
     }
-    public function refocus-address() { address-input.focus(); }
+    public function refocus-address() {
+        if root.active-tab == 3 { settings-search-input.focus(); } else { address-input.focus(); }
+    }
     public function focus-ai-settings() { root.settings-section = 6; root.select-tab(3); }
     public function focus-credential-settings() { root.clear-credential-editor(); root.settings-section = 7; root.select-tab(3); }
     // Recherche des reglages : bascule la section, surligne la cible puis
@@ -599,7 +607,7 @@ export component BrowserWindow inherits Window {
                     mouse-cursor: text;
                     clicked => { root.action(4); }
                 }
-                Rectangle {
+                if root.active-tab != 3: Rectangle {
                     x: 4px;
                     y: 8px;
                     width: 28px;
@@ -632,16 +640,41 @@ export component BrowserWindow inherits Window {
                     }
                 }
                 Text {
-                    x: 39px;
-                    width: parent.width - (root.has-error ? 252px : 88px);
+                    x: root.active-tab == 3 ? 12px : 39px;
+                    width: parent.width - (root.active-tab == 3 ? 24px : root.has-error ? 252px : 88px);
                     height: parent.height;
-                    text: "Rechercher ou saisir une adresse…";
+                    text: root.active-tab == 3 ? "Rechercher un paramètre…" : "Rechercher ou saisir une adresse…";
                     color: root.muted;
                     vertical-alignment: center;
                     overflow: elide;
-                    visible: root.address == "";
+                    visible: root.active-tab == 3 ? root.settings-query == "" : root.address == "";
+                }
+                settings-search-input := TextInput {
+                    visible: root.active-tab == 3;
+                    enabled: root.active-tab == 3;
+                    x: 12px;
+                    y: 0px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text <=> root.settings-query;
+                    color: root.foreground;
+                    selection-background-color: root.accent;
+                    selection-foreground-color: root.surface;
+                    single-line: true;
+                    accessible-label: "Rechercher un paramètre";
+                    accessible-value <=> root.settings-query;
+                    accepted => {
+                        if root.settings-suggestions.length > 0 { root.go-to-setting(root.settings-suggestions[0].section, root.settings-suggestions[0].target); }
+                    }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) { root.settings-query = ""; return accept; }
+                        return reject;
+                    }
                 }
                 address-input := TextInput {
+                    visible: root.active-tab != 3;
+                    enabled: root.active-tab != 3;
                     x: 39px;
                     y: 0px;
                     width: parent.width - (root.has-error ? 252px : 88px);
@@ -662,8 +695,8 @@ export component BrowserWindow inherits Window {
                         return reject;
                     }
                 }
-                if root.has-error: Text { x: parent.width - 208px; y: 13px; width: 160px; height: 18px; text: root.status; color: #f09090; overflow: elide; vertical-alignment: center; accessible-role: none; }
-                NavButton {
+                if root.has-error && root.active-tab != 3: Text { x: parent.width - 208px; y: 13px; width: 160px; height: 18px; text: root.status; color: #f09090; overflow: elide; vertical-alignment: center; accessible-role: none; }
+                if root.active-tab != 3: NavButton {
                     x: parent.width - 38px;
                     y: 7px;
                     icon: @image-url("icons/star.svg");
@@ -885,83 +918,19 @@ export component BrowserWindow inherits Window {
             padding: 16px;
             spacing: 12px;
             HorizontalLayout {
-                spacing: 12px;
-                Rectangle { horizontal-stretch: 1; }
-                VerticalLayout {
-                    width: min(760px, root.width - 32px);
-                    spacing: 6px;
-                    Glass {
-                        height: 44px;
-                        border-radius: 22px;
-                        border-color: settings-search-input.has-focus ? Design.accent : Design.foreground.with-alpha(10%);
-                        background: root.field;
-                        HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 8px;
-                            spacing: 8px;
-                            Image { width: 16px; height: 16px; source: @image-url("icons/search.svg"); colorize: root.muted; }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                if root.settings-query == "": Text { width: parent.width; height: parent.height; text: "Rechercher un paramètre…"; color: root.muted; vertical-alignment: center; overflow: elide; accessible-role: none; }
-                                settings-search-input := TextInput {
-                                    width: parent.width; height: parent.height;
-                                    vertical-alignment: center;
-                                    text <=> root.settings-query;
-                                    color: root.foreground;
-                                    selection-background-color: root.accent;
-                                    selection-foreground-color: root.surface;
-                                    single-line: true;
-                                    accessible-label: "Rechercher un paramètre";
-                                    accessible-value <=> root.settings-query;
-                                    accessible-action-set-value(value) => { root.settings-query = value; }
-                                    accepted => { if root.settings-suggestions.length > 0 { root.go-to-setting(root.settings-suggestions[0].section, root.settings-suggestions[0].target); } }
-                                    key-pressed(event) => {
-                                        if (event.text == Key.Escape) { root.settings-query = ""; return accept; }
-                                        return reject;
-                                    }
-                                }
-                            }
-                            if root.settings-query != "": Button { width: 28px; text: "×"; accessible-label: "Effacer la recherche de paramètres"; clicked => { root.settings-query = ""; } }
-                        }
-                    }
-                    if root.settings-query != "" && root.settings-suggestions.length > 0: Glass {
-                        height: root.settings-suggestions.length * 42px + 12px;
-                        border-radius: 16px;
-                        background: Design.lightweight ? Design.panel : Design.surface.brighter(108%);
-                        VerticalLayout {
-                            padding: 6px;
-                            spacing: 2px;
-                            for row in root.settings-suggestions: Rectangle {
-                                height: 40px;
-                                border-radius: 12px;
-                                background: row-touch.has-hover ? root.hover : transparent;
-                                accessible-role: button;
-                                accessible-label: row.label;
-                                accessible-action-default => { root.go-to-setting(row.section, row.target); }
-                                HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    spacing: 12px;
-                                    Text { text: row.label; color: root.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
-                                    Text { text: row.section-name; color: root.muted; overflow: elide; vertical-alignment: center; accessible-role: none; }
-                                }
-                                row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.go-to-setting(row.section, row.target); } }
-                            }
-                        }
-                    }
-                }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            HorizontalLayout {
                 vertical-stretch: 1;
                 spacing: 16px;
-                Glass {
+                if root.settings-rail-visible: Glass {
                     width: 204px;
                     border-radius: 24px;
                     VerticalLayout {
                         padding: 14px;
                         spacing: 8px;
-                        Text { text: "Réglages"; color: root.foreground; font-size: 22px; font-weight: 200; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "Réglages"; color: root.foreground; font-size: 22px; font-weight: 200; horizontal-stretch: 1; vertical-alignment: center; }
+                            Button { width: 28px; text: "«"; accessible-label: "Masquer la navigation des réglages"; clicked => { root.settings-rail-visible = false; } }
+                        }
                         Button { text: "Général"; horizontal-stretch: 1; primary: root.settings-section == 0; clicked => { root.settings-section = 0; } }
                         Button { text: "Bloqueur"; horizontal-stretch: 1; primary: root.settings-section == 1; clicked => { root.settings-section = 1; } }
                         Button { text: "Autorisations"; horizontal-stretch: 1; primary: root.settings-section == 2; clicked => { root.settings-section = 2; } }
@@ -973,6 +942,7 @@ export component BrowserWindow inherits Window {
                         Rectangle { vertical-stretch: 1; }
                     }
                 }
+                if !root.settings-rail-visible: Button { width: 44px; text: "»"; accessible-label: "Afficher la navigation des réglages"; clicked => { root.settings-rail-visible = true; } }
                 ScrollView {
                     horizontal-stretch: 1;
                     VerticalLayout {
@@ -1220,6 +1190,34 @@ Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
                 }
                     }
                 }
+            }
+        }
+    }
+    if root.active-tab == 3 && root.settings-query != "" && root.settings-suggestions.length > 0: Glass {
+        x: root.address-left;
+        y: root.toolbar-height + 8px;
+        width: root.address-width;
+        height: root.settings-suggestions.length * 42px + 12px;
+        border-radius: 16px;
+        background: Design.lightweight ? Design.panel : Design.surface.brighter(108%);
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            for row in root.settings-suggestions: Rectangle {
+                height: 40px;
+                border-radius: 12px;
+                background: row-touch.has-hover ? root.hover : transparent;
+                accessible-role: button;
+                accessible-label: row.label;
+                accessible-action-default => { root.go-to-setting(row.section, row.target); }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Text { text: row.label; color: root.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
+                    Text { text: row.section-name; color: root.muted; overflow: elide; vertical-alignment: center; accessible-role: none; }
+                }
+                row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.go-to-setting(row.section, row.target); } }
             }
         }
     }

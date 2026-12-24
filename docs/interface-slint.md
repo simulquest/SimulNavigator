@@ -81,7 +81,7 @@ SimulNavigator est un navigateur de bureau Windows :
 │ visible si    │   0 + is-home  → HomePanel (Slint)                   │
 │ active-tab=0  │   0 + page     → WebView2 native (recouvre Slint)    │
 │ et tabs-      │   1             → panneau Historique                 │
-│ visible et    │   3             → panneau Settings (4 sections)      │
+│ visible et    │   3             → panneau Settings (8 sections)      │
 │ toolbar-      │   4             → panneau Téléchargements            │
 │ visible       │   5             → EmailPanel (Gmail)                 │
 │               │   2             → jamais stocké : ouvre AssistantWindow
@@ -316,12 +316,11 @@ La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.w
    - `icons/forward.svg` « Avancer (Alt+→) » (`can-go-forward`)
    - `icons/reload.svg` « Actualiser (F5) »
    - `icons/home.svg` « Accueil (Alt+Début) »
-2. `address-field` : `Rectangle` extensible (`horizontal-stretch: 1`, `min-width: 100px`), rayon 18, bordure 1 px (`accent` si focus, sinon `border`), fond `field`. Contient :
-   - `TouchArea` sur tout le fond → `action(4)` (les clics dans le texte restent au `TextInput`) ;
-   - sélecteur de moteur G/B de 28×28 à `x=4 y=4`, activable au clic, avec les flèches ou Entrée/Espace ;
-   - placeholder « Rechercher ou saisir une adresse… » à `x=39`, largeur `parent.width - 88`, visible si `address == ""` ;
-   - `TextInput` `address-input` à `x=39`, largeur `parent.width - 88`, `text <=> root.address`, `edited → address-edited`, `accepted → search(address, engine-index)`, `Échap → focus-page()` ;
-   - `NavButton` étoile à `x = parent.width - 38` : `icons/star.svg`, activé si `!is-home`, couleur `#e8bc54` si site sauvegardé, sinon `muted`.
+2. `address-field` : `Rectangle` extensible (`horizontal-stretch: 1`, `min-width: 120px`), rayon 22, bordure 1 px (`accent` si focus, sinon `border`), fond `field`/`hover`. Contient :
+   - `TouchArea` sur tout le fond → `action(4)` ; dans Settings (`active-tab == 3`), `action(4)` reste sur place et focalise la recherche de paramètres, sinon il active l’onglet Navigateur ;
+   - hors Settings : sélecteur de moteur G/B de 28×28 à `x=4 y=8`, activable au clic, avec les flèches ou Entrée/Espace ; placeholder « Rechercher ou saisir une adresse… » à `x=39`, `TextInput` `address-input` (`text <=> root.address`, `edited → address-edited`, `accepted → search(address, engine-index)`, `Échap → focus-page()`), message d’erreur éventuel et `NavButton` étoile à `x = parent.width - 38` ;
+   - dans Settings : ni moteur ni étoile ; la même barre devient la recherche de paramètres : placeholder « Rechercher un paramètre… », `TextInput` `settings-search-input` (`text <=> root.settings-query`, `accessible-label: "Rechercher un paramètre"`, `accepted` → première suggestion, `Échap` → vide la requête). Les deux `TextInput` coexistent avec `visible` conditionnel pour conserver leurs liaisons bidirectionnelles. Un panneau de suggestions en verre est ancré sous `address-field` (`root.address-left`, `root.address-width`, `toolbar-height + 8px`) et affiche jusqu’à 8 lignes cliquables (libellé + section) ;
+   - le sélecteur de moteur, l’étoile et le message d’erreur sont masqués dans Settings.
 3. Si `markdown-page` : `NavButton` `icons/markdown.svg`, couleur `accent` si rendu, sinon `foreground` → `toggle-markdown()`.
 4. `NavButton` `icons/key.svg` « Identifiants de ce site » : activé si `vault-available && can-use-credentials`, couleur `accent` si `has-saved-credentials`.
 5. Message d’erreur éventuel puis boutons Navigateur (0), Historique (1), Email (5), Téléchargements (4, indicateur d’activité) et Settings (3).
@@ -347,9 +346,10 @@ La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.w
   - état vide « Aucun téléchargement pour cette session. » ;
   - `ListView` : lignes 110 px, rayon 14, `Design.panel`, bordure ; nom gras 600 ; chemin 11 px `muted` ; détails `accent` ou `#f09090` si échec ; barre de progression 5 px (rayon 3, fond `root.border`, remplissage `accent`/`#f09090`, largeur = `progress` si taille connue, `0.15` si actif sans taille, `0` sinon) ; bouton « Annuler » si `active`.
 - **Onglet 5 — Email** : `EmailPanel` sous la barre, pleine largeur/hauteur restante, fond transparent (voir §6).
-- **Onglet 3 — Settings** : `ScrollView` plein cadre, `VerticalLayout padding 24 spacing 14` :
-  - rangée de 4 boutons de section : « Général » (`0`), « Vidéos » (`1`), « Intégration IA » (`2`), « Mots de passe » (`3`, appelle `clear-credential-editor()`) ;
-  - chaque section est dans un `Rectangle` dont la hauteur vaut `section.min-height` quand active sinon `0px`, avec `clip: true; vertical-stretch: 0` (astuce Slint pour ne pas construire/mesurer les sections cachées — à conserver pour les performances et la taille des constructeurs) :
+- **Onglet 3 — Settings** : `Rectangle` transparent sous la barre, `VerticalLayout padding 16 spacing 12`, avec une rangée `HorizontalLayout spacing 16` :
+  - **barre latérale gauche** (`settings-rail-visible`, `Glass` 204 px, rayon 24) : titre « Réglages » (22 px/200) et bouton pour masquer la navigation ; huit boutons de section de taille uniforme (`horizontal-stretch: 1`, `primary` sur la section active) : Général (`0`), Bloqueur (`1`), Autorisations (`2`), Apparence (`3`), Raccourcis (`4`), Vidéos (`5`), Intégration IA (`6`), Mots de passe (`7`, appelle `clear-credential-editor()`) ;
+  - si la barre est masquée, bouton d’affichage en tête de la rangée ;
+  - **contenu** : `ScrollView` extensible, `VerticalLayout padding 24 spacing 14`. La recherche de paramètres est désormais la barre d’adresse de la fenêtre (pas de champ séparé dans cette page). Chaque section est dans un `Rectangle` dont la hauteur vaut `section.min-height` quand active sinon `0px`, avec `clip: true; vertical-stretch: 0` (astuce Slint pour ne pas construire/mesurer les sections cachées — à conserver pour les performances et la taille des constructeurs). `go-to-setting(section, target)` bascule la section, met `settings-highlight` et `settings-pending-focus` sur la cible (surlignage 3,5 s, focus différé de 80 ms), et vide la requête de recherche :
     - **Général (0)** : « Bloqueur de publicités » (22 px) + description + bouton activer/désactiver + mode renforcé + statut + compteur + bouton par site + « Masquer un élément… » + règles personnalisées + `TextEdit` 72 px pour listes personnalisées + enregistrer/mettre à jour + note ; « Historique de navigation » (22 px) + état + bouton pause/reprise + statut ; « Barre de navigation sur les sites » (22 px) + cases `hide-on-sites`, `address-suggestions`, `suspend-hidden-pages`, `persistent-tabs` ; « Autorisations du navigateur » + cases microphone/caméra/capture d’écran + boutons « Autoriser le micro et la caméra » et paramètres Windows + `media-permissions-status` ; « Raccourci vers l’assistant » (18/600) + case + « Ctrl + » + `LineEdit` (`ai-shortcut-key`) ; case recherche + « Ctrl + » + `LineEdit` (`find-shortcut-key`) ; cases `ctrl-navigation`, `alt-navigation` ; bouton « Enregistrer » + `preferences-status` ; « Apparence » (22 px) + case « Interface légère (moins d’effets et d’animations) » + six thèmes intégrés + thème personnalisé JSON + bouton thème (« Activer le thème clair »/« sombre ») ; « Navigateur » (22 px) + bouton « Définir SimulNavigator par défaut » + `default-browser-status`.
     - **Vidéos (1)** : « Vidéos en plein écran » (22 px) + case « Masquer automatiquement la barre en plein écran » (`hide-on-videos`) + « Enregistrer » + statut.
     - **Intégration IA (2)** : « Settings · Intégration IA » (24/600) ; libellés + `LineEdit` pour `ai-endpoint` (placeholder `https://api.openai.com/v1`), `ai-model`, `ai-key` (`input-type: password`) ; boutons « Enregistrer les paramètres » (désactivé si `ai-busy`), « Ouvrir l’assistant » (`select-tab(2)`) ; `settings-status`.
@@ -357,7 +357,7 @@ La barre tient sur une ligne (`HorizontalLayout x=8 y=6 height=36 width=parent.w
 
 ### 3.7 Libellés accessibles et clavier de la fenêtre principale
 
-- Chaque `NavButton`/`DesignButton` expose `accessible-role: button`, `accessible-label` et `accessible-action-default` ; `TextInput` d’adresse expose `accessible-label: "Recherche ou adresse web"`, `accessible-value <=> root.address`, `accessible-action-set-value`.
+- Chaque `NavButton`/`DesignButton` expose `accessible-role: button`, `accessible-label` et `accessible-action-default` ; le champ d’adresse expose `accessible-label: "Recherche ou adresse web"` et `accessible-value <=> root.address` ; dans Settings, le champ de recherche expose `accessible-label: "Rechercher un paramètre"` et `accessible-value <=> root.settings-query`. Les suggestions sont des boutons accessibles dont le libellé est le nom du réglage.
 - `Entrée`/`Espace` activent les boutons personnalisés via `FocusScope` ; `Tab` parcourt les contrôles.
 - Le champ d’adresse garde le focus visuel via bordure `accent`.
 
