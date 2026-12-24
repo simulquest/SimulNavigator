@@ -240,9 +240,11 @@ try {
         Wait-Check "Barre d'adresse remplacée par la recherche de paramètres" {
             $null -ne (Find-Control 'Rechercher un paramètre') -and $null -eq (Find-Control 'Recherche ou adresse web')
         }
-        Set-Value 'Rechercher un paramètre' 'micro'
-        Wait-Check 'Suggestion micro visible' { $null -ne (Find-Control 'Autoriser le microphone') }
-        Click 'Autoriser le microphone'
+        $section = (Find-Control 'Autorisations').Current.BoundingRectangle
+        [BrowserTabsTest]::ClickAt($script:window, [int](($section.Left + $section.Right) / 2), [int](($section.Top + $section.Bottom) / 2))
+        Wait-Check 'Section Autorisations ouverte au clic' {
+            $null -ne (Find-Control 'Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. WebView2 demande ensuite votre accord pour chaque nouveau site.')
+        }
         Click-Setting 'Autoriser le micro et la caméra'
         Wait-Check 'Microphone et caméra enregistrés, partage écran toujours désactivé' {
             $prefs = Saved-Preferences
