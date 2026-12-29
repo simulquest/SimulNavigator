@@ -24,6 +24,7 @@ use wry::{WebView, WebViewExtWindows};
 
 use crate::{
     Browser, BrowserState, BrowserWindow, HOME_HTML, TabRuntime, TabTreeRow, media, search, tabs,
+    updater, whats_new,
 };
 
 impl Browser {
@@ -286,6 +287,87 @@ impl Browser {
         }
     }
 
+    fn ensure_whats_new_page(&self) {
+        if self.whats_new_page.borrow().is_some() {
+            return;
+        }
+        let release = whats_new::ReleaseNotes::builtin(updater::current_version());
+        *self.whats_new_page.borrow_mut() = Some(whats_new::Page::from_notes(&release));
+    }
+
+    fn embedded_html(&self, url: &str) -> Option<String> {
+        if url.is_empty() {
+            return Some(HOME_HTML.to_owned());
+        }
+        if url == whats_new::PAGE_URL {
+            self.ensure_whats_new_page();
+            return self
+                .whats_new_page
+                .borrow()
+                .as_ref()
+                .map(|page| page.html.clone());
+        }
+        None
+    }
+
+    /// Traduit l'URI rapportée par WebView2 pour un document interne
+    /// (`load_html`) vers l'adresse logique de l'onglet. `about:blank` est
+    /// ambigu : on se fie à la navigation attendue ou à l'URL courante.
+    pub(crate) fn resolve_embedded_url(&self, uri: &str, tab_id: i32) -> String {
+        let pending_url = self.tab_pending(tab_id).map(|(_, url)| url);
+        let current_url = self.tab_state_snapshot(tab_id).url;
+        let expected_whats_new = pending_url.as_deref() == Some(whats_new::PAGE_URL)
+            || (pending_url.is_none() && current_url == whats_new::PAGE_URL);
+        if expected_whats_new && (uri == "about:blank" || uri.starts_with("data:text/html")) {
+            return whats_new::PAGE_URL.to_string();
+        }
+        if self
+            .whats_new_page
+            .borrow()
+            .as_ref()
+            .is_some_and(|page| page.matches_document(uri))
+        {
+            return whats_new::PAGE_URL.to_string();
+        }
+        if crate::is_embedded_page(uri, HOME_HTML) {
+            return String::new();
+        }
+        uri.to_string()
+    }
+
+    /// Ouvre (ou réactive) l'onglet « Nouveautés » de la version courante.
+    pub fn open_whats_new_tab(&self) {
+        self.ensure_whats_new_page();
+        let existing = self
+            .tabs
+            .borrow()
+            .tabs
+            .iter()
+            .find(|tab| tab.url == whats_new::PAGE_URL)
+            .map(|tab| (tab.id, tab.group_id));
+        if let Some((id, group)) = existing {
+            self.hide_tab_preview();
+            self.hide_category_actions();
+            self.tabs.borrow_mut().select(id);
+            // Réafficher la catégorie si elle était repliée, sans déplacer l'onglet.
+            self.tabs.borrow_mut().move_active(group);
+            // Recharger même si l'onglet est déjà actif : le document interne
+            // reflète ainsi toujours les notes de la version courante.
+            self.load_active_tab_forced();
+            self.select_tab(0);
+            self.save_tabs();
+            self.refresh_tabs();
+            return;
+        }
+        let title = self
+            .whats_new_page
+            .borrow()
+            .as_ref()
+            .map(|page| page.title().to_string())
+            .unwrap_or_else(|| whats_new::PAGE_TITLE.to_string());
+        self.open_foreground_tab(whats_new::PAGE_URL, &title);
+    }
+
     pub fn new_browser_tab(&self) {
         let group = {
             let tabs = self.tabs.borrow();
@@ -467,8 +549,8 @@ impl Browser {
         }
         // Ne jamais laisser l'ancien site au-dessus du nouvel onglet pendant la navigation.
         self.sync_web_visibility();
-        let result = if url.is_empty() {
-            content.load_html(HOME_HTML)
+        let result = if let Some(html) = self.embedded_html(&url) {
+            content.load_html(&html)
         } else {
             content.load_url(&url)
         };
@@ -727,11 +809,7 @@ impl Browser {
                 args.Uri(&mut uri)?;
             }
             let uri = take_pwstr(uri);
-            let url = if crate::is_embedded_page(&uri, HOME_HTML) {
-                String::new()
-            } else {
-                uri
-            };
+            let url = browser.resolve_embedded_url(&uri, tab_id);
             let active = browser.tabs.borrow().active_id();
             let pending = browser.tab_pending(tab_id);
             let stale_tab = pending.as_ref().is_some_and(|(id, _)| *id != tab_id);
@@ -855,11 +933,7 @@ impl Browser {
             }
             let uri = take_pwstr(uri);
             let title = take_pwstr(title);
-            let url = if crate::is_embedded_page(&uri, HOME_HTML) {
-                String::new()
-            } else {
-                uri
-            };
+            let url = browser.resolve_embedded_url(&uri, tab_id);
             let mut fallback = None;
             let mut state = browser.tab_state_snapshot(tab_id);
             let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
@@ -970,11 +1044,7 @@ impl Browser {
             }
             let uri = take_pwstr(uri);
             let title = take_pwstr(title);
-            let url = if crate::is_embedded_page(&uri, HOME_HTML) {
-                String::new()
-            } else {
-                uri
-            };
+            let url = browser.resolve_embedded_url(&uri, tab_id);
             let mut state = browser.tab_state_snapshot(tab_id);
             if url != state.url {
                 return Ok(());

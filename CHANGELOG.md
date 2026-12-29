@@ -1,0 +1,19 @@
+# Journal des nouveautés de SimulNavigator
+
+Ce journal sert de secours hors ligne à l’onglet **Nouveautés** ouvert après une mise à jour. Les notes publiées sur GitHub restent prioritaires lorsqu’elles sont disponibles.
+
+## 0.4.5 — 29 décembre 2026
+
+### Nouveautés
+- **Onglet « Nouveautés » après une mise à jour** : dès le redémarrage dans la nouvelle version, SimulNavigator ouvre un nouvel onglet qui présente les fonctionnalités ajoutées et les corrections de la version installée.
+- **Présentation claire et lisible** : les notes de version sont mises en forme dans une page dédiée, adaptée aux thèmes clair et sombre, avec un accès direct à la release complète sur GitHub.
+- **Fonctionne hors ligne** : les notes de la release sont enregistrées pendant l’installation ; si elles sont absentes, le journal local intégré prend le relais. Une installation neuve n’ouvre pas l’onglet ; un profil déjà utilisé par une version antérieure est reconnu comme une mise à jour.
+- **Sans répétition** : l’onglet n’est ouvert qu’une seule fois après la mise à jour. Il reste accessible comme un onglet normal et peut être rouvert depuis l’historique des onglets restaurés.
+
+## 0.4.4 — 29 décembre 2026
+
+### Nouveautés
+- **Mise à jour automatique** : au démarrage, SimulNavigator interroge la dernière release GitHub et propose de télécharger la nouvelle version. Après accord, l’exécutable est téléchargé avec vérification SHA-256, l’application se ferme proprement, remplace son exécutable puis redémarre.
+- **Réglages des mises à jour** : **Settings → Général → Mises à jour** permet de vérifier, télécharger, annuler ou relancer l’installation.
+- **Historique et téléchargements** : actions « Ouvrir » compactes et alignées à droite.
+- **Microphone et caméra** : explications sur l’accès des applications de bureau dans les paramètres Windows.

@@ -28,6 +28,7 @@ mod theme;
 mod ui_models;
 mod updater;
 mod web_lifecycle;
+mod whats_new;
 use extensions::{Extensions, HostRequest, ToggleOutcome};
 use serde_json::json;
 use ui_models::update_rows;
@@ -276,6 +277,8 @@ struct Browser {
     update_check_manual: Cell<bool>,
     update_downloading: Cell<bool>,
     update_installing: Cell<bool>,
+    // Document interne de l'onglet « Nouveautés » (notes de la version installée).
+    whats_new_page: RefCell<Option<whats_new::Page>>,
 }
 
 /// Mise à jour téléchargée et prête à remplacer l'exécutable courant.
@@ -283,6 +286,7 @@ struct UpdateInstaller {
     source: PathBuf,
     target: PathBuf,
     directory: PathBuf,
+    release: whats_new::ReleaseNotes,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -320,6 +324,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let ui = BrowserWindow::new()?;
     let data_dir = storage::data_directory()?;
+    // À faire une seule fois par lancement : consomme le marqueur laissé par
+    // l'installateur et mémorise la version courante.
+    let startup_whats_new = whats_new::startup_release(&data_dir, updater::current_version());
+    let show_whats_new = startup_whats_new.is_some();
     let safe_mode = std::env::args().any(|argument| argument == "--safe-mode");
     let extensions = Extensions::new(&data_dir, safe_mode);
     let tabs_file = data_dir.join("tabs.json");
@@ -624,6 +632,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         update_check_manual: Cell::new(false),
         update_downloading: Cell::new(false),
         update_installing: Cell::new(false),
+        whats_new_page: RefCell::new(startup_whats_new.as_ref().map(whats_new::Page::from_notes)),
     });
     browser.refresh_history();
     browser.refresh_downloads();
@@ -1330,12 +1339,25 @@ fn main() -> Result<(), Box<dyn Error>> {
                         .find(|argument| !argument.starts_with('-') && !argument.starts_with("/"));
                     let warm = browser.weak_self.clone();
                     if let Some(target) = launch {
+                        if show_whats_new {
+                            // Une URL est transmise par Windows : les nouveautés
+                            // restent accessibles dans un onglet d'arrière-plan.
+                            browser.open_background_tab(whats_new::PAGE_URL, whats_new::PAGE_TITLE);
+                        }
                         // URL transmise par Windows : créer la WebView et naviguer
                         // sans attendre le délai de préchauffage de l'accueil.
                         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
                             if let Some(browser) = warm.upgrade() {
                                 browser.prewarm_web_engine();
                                 browser.search(&target, SearchEngine::Google);
+                            }
+                        });
+                    } else if show_whats_new {
+                        // Mise à jour installée : ouvrir l'onglet des nouveautés
+                        // dès que la fenêtre est prête à créer sa WebView.
+                        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                            if let Some(browser) = warm.upgrade() {
+                                browser.open_whats_new_tab();
                             }
                         });
                     } else {
@@ -4869,7 +4891,7 @@ fn is_embedded_page(address: &str, html: &str) -> bool {
 struct UpdateShared {
     check_result: std::sync::Mutex<Option<Result<Option<updater::UpdateInfo>, String>>>,
     progress: std::sync::Mutex<Option<(u64, u64)>>,
-    download_result: std::sync::Mutex<Option<Result<PathBuf, String>>>,
+    download_result: std::sync::Mutex<Option<Result<(updater::UpdateInfo, PathBuf), String>>>,
     cancel: std::sync::atomic::AtomicBool,
 }
 
@@ -5152,6 +5174,7 @@ impl Browser {
                                     Some((received, total));
                             },
                         )
+                        .map(|path| (info, path))
                     }
                     Ok(Some(info)) => Err(format!(
                         "La version publiée a changé ({}) ; relancez la vérification.",
@@ -5197,12 +5220,15 @@ impl Browser {
         );
     }
 
-    fn finish_update_download(self: &Rc<Self>, outcome: Result<PathBuf, String>) {
+    fn finish_update_download(
+        self: &Rc<Self>,
+        outcome: Result<(updater::UpdateInfo, PathBuf), String>,
+    ) {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
         match outcome {
-            Ok(source) => {
+            Ok((info, source)) => {
                 let target = update_target_path();
                 self.update_installer.borrow_mut().replace(UpdateInstaller {
                     directory: source
@@ -5211,6 +5237,11 @@ impl Browser {
                         .unwrap_or_else(|| self.update_download_directory()),
                     source,
                     target,
+                    release: whats_new::ReleaseNotes::from_update(
+                        &info.version,
+                        &info.notes,
+                        &info.release_url,
+                    ),
                 });
                 let version = ui.get_update_version().to_string();
                 ui.set_update_progress(1.0);
@@ -5248,12 +5279,13 @@ impl Browser {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
-        let Some((source, target, directory)) =
+        let Some((source, target, directory, release)) =
             self.update_installer.borrow().as_ref().map(|installer| {
                 (
                     installer.source.clone(),
                     installer.target.clone(),
                     installer.directory.clone(),
+                    installer.release.clone(),
                 )
             })
         else {
@@ -5286,6 +5318,12 @@ impl Browser {
             ui.set_update_progress_label(String::new().into());
             ui.set_update_status(format!("Installation impossible : {error}").into());
             return;
+        }
+        // La nouvelle version lira ce marqueur à son premier démarrage pour
+        // ouvrir l'onglet « Nouveautés ». Un échec d'écriture ne bloque pas
+        // l'installation : le journal local intégré sert alors de secours.
+        if let Err(error) = whats_new::save_pending(&self.data_dir, &release) {
+            eprintln!("Nouveautés de la mise à jour non enregistrées : {error}");
         }
         self.update_installing.set(true);
         ui.set_update_phase(4);

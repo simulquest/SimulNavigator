@@ -520,6 +520,19 @@ mod tests {
     }
 
     #[test]
+    fn internal_whats_new_tab_is_valid_and_keeps_its_title() {
+        let mut tabs = Tabs::default();
+        let id = tabs
+            .add(crate::whats_new::PAGE_URL, crate::whats_new::PAGE_TITLE, 0)
+            .unwrap();
+        tabs.select(id);
+        assert_eq!(tabs.active().unwrap().url, crate::whats_new::PAGE_URL);
+        assert_eq!(tabs.active().unwrap().title, "Nouveautés");
+        tabs.navigate_tab(id, "https://example.com/");
+        assert_eq!(tabs.step(true).as_deref(), Some(crate::whats_new::PAGE_URL));
+    }
+
+    #[test]
     fn drag_move_reassigns_a_specific_tab_without_changing_the_active_one() {
         let mut tabs = Tabs::default();
         tabs.create_group("Lecture").unwrap();

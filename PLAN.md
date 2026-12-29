@@ -1,4 +1,14 @@
-# SimulNavigator 0.4.4 — Plan d’implémentation et validation
+# SimulNavigator 0.4.5 — Plan d’implémentation et validation
+
+## Version 0.4.5 — onglet « Nouveautés » après mise à jour
+
+- [x] `src/whats_new.rs` + `CHANGELOG.md` : notes de la release GitHub (`body`) récupérées par l’updater et enregistrées dans `whats-new.json` au moment de l’installation ; marqueur consommé une seule fois au premier démarrage de la nouvelle version ; journal local et dernière version lancée (`last-version.txt`) comme secours pour les mises à jour manuelles ; un profil déjà utilisé sans `last-version.txt` (parcours 0.4.4 → 0.4.5) est aussi reconnu comme une mise à jour ; sections « Installation » et empreintes retirées de l’affichage.
+- [x] Page interne `simulnavigator://nouveautes` : document HTML sans script (CSP `default-src 'none'`), thèmes clair/sombre, Markdown assaini par `markdown::render_fragment`, lien vers la release GitHub ; `about:blank` distingué de l’accueil via `Browser::resolve_embedded_url`.
+- [x] Ouverture automatique d’un nouvel onglet actif après la mise à jour (ou en arrière-plan si Windows lance SimulNavigator avec une URL) ; un onglet « Nouveautés » déjà restauré est réactivé et rechargé au lieu d’être dupliqué.
+- [x] `src/search.rs` autorise l’adresse interne (non saisissable), `tabs.rs` la valide pour la restauration, l’historique ne l’enregistre pas.
+- [x] Tests unitaires `whats_new.rs` (journal local, filtrage de l’installation, marqueur consommé une fois, mise à jour manuelle, page sûre) et `updater.rs` (lecture du `body`) validés dans le harnais Linux isolé ; `cargo fmt --check`, `cargo xwin check` et Clippy ciblé.
+- [ ] Compilation release Windows x64 et publication de la release GitHub `v0.4.5` pour tester la mise à jour depuis la 0.4.4.
+- [ ] Validation Windows : la 0.4.4 propose la 0.4.5, l’installe, redémarre et ouvre l’onglet « Nouveautés » présentant les fonctionnalités ; l’onglet ne se rouvre pas au lancement suivant.
 
 ## Version 0.4.4 — test de la mise à jour automatique
 

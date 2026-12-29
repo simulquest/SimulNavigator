@@ -1,6 +1,6 @@
 [package]
 name = "simulnavigator"
-version = "0.4.4"
+version = "0.4.5"
 edition = "2024"
 description = "SimulNavigator, navigateur Rust pour Windows"
 rust-version = "1.93"

@@ -73,7 +73,10 @@ fn validate_address(input: &str) -> Result<String, &'static str> {
 }
 
 pub fn is_allowed_navigation(address: &str) -> bool {
-    if address == "about:blank" || validate_address(address).is_ok() {
+    if address == "about:blank"
+        || address == crate::whats_new::PAGE_URL
+        || validate_address(address).is_ok()
+    {
         return true;
     }
     Url::parse(address).is_ok_and(|url| {
@@ -315,6 +318,9 @@ mod tests {
     fn navigation_accepts_web_pages_home_and_displayable_files() {
         assert!(is_allowed_navigation("https://example.com/path"));
         assert!(is_allowed_navigation("about:blank"));
+        // Page interne des nouveautés : autorisée à l'affichage, jamais saisissable.
+        assert!(is_allowed_navigation(crate::whats_new::PAGE_URL));
+        assert!(resolve_target(crate::whats_new::PAGE_URL, SearchEngine::Google).is_err());
         assert!(!is_allowed_navigation("javascript:alert(1)"));
         assert!(is_allowed_navigation("file:///C:/notes.txt"));
         assert!(is_allowed_navigation("file:///C:/Film%20local.mp4"));

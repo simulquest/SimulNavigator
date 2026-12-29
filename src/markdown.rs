@@ -99,7 +99,7 @@ pub fn render_document(source: &str, title: &str) -> String {
     format!(
         "<!doctype html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"{CSP_RENDERED}\">\n<title>{}</title>\n<style>{THEME_CSS}{RENDER_CSS}</style>\n</head>\n<body>\n<article class=\"markdown-body\">\n{}</article>\n</body>\n</html>",
         escape_html(title),
-        render_body(source)
+        render_fragment(source)
     )
 }
 
@@ -121,7 +121,8 @@ pub fn display_script(document: &str) -> String {
     )
 }
 
-fn render_body(source: &str) -> String {
+/// Rend un fragment Markdown en HTML assaini (sans HTML brut ni lien dangereux).
+pub fn render_fragment(source: &str) -> String {
     let parser = Parser::new_ext(source, markdown_options());
     let mut output = String::with_capacity(source.len() + source.len() / 2);
     html::push_html(&mut output, sanitized_events(parser).into_iter());
@@ -223,7 +224,7 @@ fn safe_image_destination(destination: &str) -> bool {
     }
 }
 
-fn escape_html(text: &str) -> String {
+pub fn escape_html(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

@@ -107,6 +107,8 @@ pub struct UpdateInfo {
     pub sha256: Option<String>,
     pub size: Option<u64>,
     pub release_url: String,
+    /// Texte Markdown de la release GitHub, affiché dans l'onglet « Nouveautés ».
+    pub notes: String,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +116,8 @@ struct ReleaseJson {
     tag_name: String,
     #[serde(default)]
     html_url: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
     #[serde(default)]
     assets: Vec<AssetJson>,
 }
@@ -225,6 +229,7 @@ pub fn release_from_json(value: &[u8], current: &str) -> Result<Option<UpdateInf
         release_url: release.html_url.unwrap_or_else(|| {
             format!("https://github.com/simulquest/SimulNavigator/releases/tag/{tag}")
         }),
+        notes: release.body.unwrap_or_default().trim().to_string(),
     }))
 }
 
@@ -588,7 +593,7 @@ mod tests {
     fn release_json_selects_windows_asset_and_digest() {
         let digest = "a".repeat(64);
         let json = format!(
-            r#"{{"tag_name":"v0.5.0","html_url":"https://github.com/simulquest/SimulNavigator/releases/tag/v0.5.0","assets":[{{"name":"notes.txt","browser_download_url":"https://example.com/notes.txt"}},{{"name":"SimulNavigator.exe","browser_download_url":"https://github.com/simulquest/SimulNavigator/releases/download/v0.5.0/SimulNavigator.exe","size":1234,"digest":"sha256:{digest}"}}]}}"#
+            r#"{{"tag_name":"v0.5.0","html_url":"https://github.com/simulquest/SimulNavigator/releases/tag/v0.5.0","body":"Nouveautés\n- **Test** : contenu.","assets":[{{"name":"notes.txt","browser_download_url":"https://example.com/notes.txt"}},{{"name":"SimulNavigator.exe","browser_download_url":"https://github.com/simulquest/SimulNavigator/releases/download/v0.5.0/SimulNavigator.exe","size":1234,"digest":"sha256:{digest}"}}]}}"#
         );
         let info = release_from_json(json.as_bytes(), "0.4.3")
             .unwrap()
@@ -597,6 +602,7 @@ mod tests {
         assert_eq!(info.tag, "v0.5.0");
         assert_eq!(info.sha256.as_deref(), Some(digest.as_str()));
         assert_eq!(info.size, Some(1234));
+        assert!(info.notes.contains("**Test**"));
         assert!(
             release_from_json(json.as_bytes(), "0.5.0")
                 .unwrap()
@@ -653,6 +659,7 @@ mod tests {
             sha256: Some(digest.clone()),
             size: Some(payload.len() as u64),
             release_url: "https://example.com".into(),
+            notes: "### Nouveautés\n- Test".into(),
         };
         let cancel = AtomicBool::new(false);
         let mut last = (0u64, 0u64);

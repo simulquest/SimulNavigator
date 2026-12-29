@@ -57,11 +57,15 @@ SimulNavigator est un navigateur de bureau Windows :
 | `src/browser_tabs.rs` | Panneau d’onglets (`refresh_tabs`), `layout_content` (bornes WebView), onglets persistants et captures d’aperçu, `toggle_markdown`, chargement des onglets |
 | `src/media.rs` | Autorisations micro/caméra/capture, détection des fichiers vidéo/audio locaux |
 | `src/updater.rs` | Mise à jour automatique : API GitHub, téléchargement SHA-256, script d’installation et relance |
+| `src/whats_new.rs` + `CHANGELOG.md` | Onglet interne `simulnavigator://nouveautes` : notes de la release enregistrées à l’installation, secours dans le journal local, page HTML assainie |
+| `src/search.rs` | Autorise l’adresse interne `simulnavigator://nouveautes` (jamais saisissable dans la barre d’adresse) |
 | `src/credential_ui.rs` | Callbacks `BrowserWindow` du coffre (onglet Settings) et callbacks de `CredentialsWindow` |
 | `src/input.rs` | Raccourcis clavier (barre + WebView) → `ui.invoke_action(code)` |
 | `src/ui_models.rs` | `update_rows` : mise à jour différentielle des `VecModel` (évite de recréer les listes) |
 | `src/presentation.rs` | Salutation horaire, dates relatives, apparence des sites (domaine, initiale, marque 1–12, teinte) |
 | `src/web_lifecycle.rs` | Visibilité de la WebView, plein écran, suspension des pages cachées |
+
+L’onglet **Nouveautés** n’est pas dessiné par Slint : c’est un document HTML interne chargé par `load_html` dans la WebView2 de l’onglet, sous l’adresse logique `simulnavigator://nouveautes`. `Browser::resolve_embedded_url` distingue ce document de l’accueil (`about:blank` est ambigu) grâce à la navigation attendue et à l’URL courante ; `Page::matches_document` reconnaît l’URL `data:` exacte. Le document applique une CSP sans script (`default-src 'none'; style-src 'unsafe-inline'`) et le Markdown de la release est assaini par `markdown::render_fragment` (HTML brut affiché comme texte, liens dangereux neutralisés). Il n’est pas enregistré dans l’historique (réservé aux URL HTTP/HTTPS).
 
 ### Schéma des couches (fenêtre principale)
 
