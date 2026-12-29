@@ -84,6 +84,12 @@ pub fn is_allowed_navigation(address: &str) -> bool {
     })
 }
 
+/// Adresse `file:` d'un fichier local, par exemple l'URL transmise par
+/// WebView2 lorsqu'un fichier est déposé sur une page sans zone de dépôt.
+pub fn is_local_file_url(address: &str) -> bool {
+    Url::parse(address).is_ok_and(|url| url.scheme() == "file")
+}
+
 /// Chemins Windows absolus et URL `file:` : uniquement les types affichables.
 fn local_file_target(input: &str) -> Option<Result<String, &'static str>> {
     let lowercase = input.to_ascii_lowercase();
@@ -294,6 +300,15 @@ mod tests {
         ));
         assert!(is_allowed_navigation("file:///C:/Videos/film.mp4"));
         assert!(resolve_target(r"C:\Windows\System32\config.exe", SearchEngine::Google).is_err());
+    }
+
+    #[test]
+    fn recognizes_local_file_urls_from_drops() {
+        assert!(is_local_file_url("file:///C:/notes.txt"));
+        assert!(is_local_file_url("FILE:///C:/Videos/film.mp4"));
+        assert!(!is_local_file_url("https://example.com/notes.txt"));
+        assert!(!is_local_file_url("javascript:alert(1)"));
+        assert!(!is_local_file_url(r"C:\notes.txt"));
     }
 
     #[test]

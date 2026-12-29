@@ -1,31 +1,41 @@
 //! Chargement à la demande, conservation facultative des pages et aperçus.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use slint::{ComponentHandle, Model, winit_030::WinitWindowAccessor};
 use webview2_com::{
     CapturePreviewCompletedHandler, ContentLoadingEventHandler, DocumentTitleChangedEventHandler,
+    FaviconChangedEventHandler, GetFaviconCompletedHandler,
     Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
         COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
-        COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
+        COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED, ICoreWebView2_15,
     },
-    NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    WebMessageReceivedEventHandler, take_pwstr,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler, take_pwstr,
 };
 use windows::{
     Win32::{
         System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET},
         UI::Shell::SHCreateMemStream,
     },
-    core::PWSTR,
+    core::{Interface, PWSTR},
 };
 use wry::{WebView, WebViewExtWindows};
 
-use crate::{Browser, BrowserState, BrowserWindow, HOME_HTML, TabTreeRow, media, search, tabs};
+use crate::{
+    Browser, BrowserState, BrowserWindow, HOME_HTML, TabRuntime, TabTreeRow, media, search, tabs,
+};
 
 impl Browser {
     pub fn bind_tabs(self: &Rc<Self>, ui: &BrowserWindow) {
+        // Dialogue de catégorie pleine fenêtre : masquer la WebView2 tant qu'il
+        // est ouvert, sinon elle recouvrirait le voile et le dialogue centrés.
+        let weak = Rc::downgrade(self);
+        ui.on_category_dialog_changed(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.sync_web_visibility();
+            }
+        });
         let weak = Rc::downgrade(self);
         ui.on_new_browser_tab(move || {
             if let Some(browser) = weak.upgrade() {
@@ -53,6 +63,7 @@ impl Browser {
         ui.on_activate_browser_tab(move |id| {
             if let Some(browser) = weak.upgrade() {
                 browser.hide_tab_preview();
+                browser.hide_category_actions();
                 let changed = browser.tabs.borrow_mut().select(id);
                 if changed {
                     browser.load_active_tab();
@@ -63,19 +74,14 @@ impl Browser {
         let weak = Rc::downgrade(self);
         ui.on_close_browser_tab(move |id| {
             if let Some(browser) = weak.upgrade() {
-                browser.invalidate_tab_preview(id);
-                let changed = browser.tabs.borrow_mut().close(id);
-                browser.dispose_tab_webview(id);
-                if changed {
-                    browser.load_active_tab();
-                }
-                browser.save_tabs();
-                browser.refresh_tabs();
+                browser.hide_category_actions();
+                browser.close_browser_tab(id);
             }
         });
         let weak = Rc::downgrade(self);
         ui.on_toggle_tab_group(move |id| {
             if let Some(browser) = weak.upgrade() {
+                browser.hide_category_actions();
                 browser.tabs.borrow_mut().toggle_group(id);
                 browser.save_tabs();
                 browser.refresh_tabs();
@@ -84,7 +90,8 @@ impl Browser {
         let weak = Rc::downgrade(self);
         ui.on_save_tab_group(move |id, name| {
             if let Some(browser) = weak.upgrade() {
-                let result = if id == 0 {
+                browser.hide_category_actions();
+                let result = if id < 0 {
                     browser.tabs.borrow_mut().create_group(&name)
                 } else {
                     browser.tabs.borrow_mut().rename_group(id, &name)
@@ -100,9 +107,8 @@ impl Browser {
         let weak = Rc::downgrade(self);
         ui.on_delete_tab_group(move |id| {
             if let Some(browser) = weak.upgrade() {
-                browser.tabs.borrow_mut().delete_group(id);
-                browser.save_tabs();
-                browser.refresh_tabs();
+                browser.hide_category_actions();
+                browser.delete_group_by_id(id);
             }
         });
         let weak = Rc::downgrade(self);
@@ -122,6 +128,7 @@ impl Browser {
                 && browser.tabs.borrow().tab_by_id(tab_id).is_some()
             {
                 browser.hide_tab_preview();
+                browser.hide_category_actions();
                 browser.tabs.borrow_mut().move_tab(tab_id, group_id);
                 browser.save_tabs();
                 browser.refresh_tabs();
@@ -177,13 +184,14 @@ impl Browser {
         };
         let tabs = self.tabs.borrow();
         let mut rows = Vec::new();
-        for (id, name, collapsed) in
-            std::iter::once((0, "Sans catégorie", tabs.ungrouped_collapsed)).chain(
-                tabs.groups
-                    .iter()
-                    .map(|group| (group.id, group.name.as_str(), group.collapsed)),
-            )
-        {
+        let ungrouped = (!tabs.ungrouped_hidden)
+            .then(|| (0, tabs.ungrouped_name.as_str(), tabs.ungrouped_collapsed));
+        let mut has_category = false;
+        for (id, name, collapsed) in ungrouped.into_iter().chain(
+            tabs.groups
+                .iter()
+                .map(|group| (group.id, group.name.as_str(), group.collapsed)),
+        ) {
             let count = tabs.tabs.iter().filter(|tab| tab.group_id == id).count();
             rows.push(TabTreeRow {
                 id,
@@ -192,7 +200,9 @@ impl Browser {
                 collapsed,
                 count: count as i32,
                 selected: false,
+                separator: has_category,
             });
+            has_category = true;
             if !collapsed {
                 rows.extend(
                     tabs.tabs
@@ -205,6 +215,7 @@ impl Browser {
                             collapsed: false,
                             count: 0,
                             selected: tabs.active_id() == Some(tab.id),
+                            separator: false,
                         }),
                 );
             }
@@ -229,15 +240,17 @@ impl Browser {
                 .unwrap_or("")
                 .into(),
         );
+        drop(tabs);
+        self.sync_extensions_snapshot();
     }
 
     pub fn open_background_tab(&self, url: &str, title: &str) {
-        let group = self
-            .tabs
-            .borrow()
-            .active()
-            .map(|tab| tab.group_id)
-            .unwrap_or(0);
+        let group = {
+            let tabs = self.tabs.borrow();
+            tabs.active()
+                .map(|tab| tab.group_id)
+                .unwrap_or_else(|| tabs.default_group_id())
+        };
         let result = self.tabs.borrow_mut().add(url, title, group);
         if let Err(error) = result {
             self.tabs_error(error);
@@ -247,13 +260,39 @@ impl Browser {
         self.refresh_tabs();
     }
 
+    /// Ouvre une adresse dans un nouvel onglet actif (dépôt externe sur la
+    /// section des onglets). Contrairement à l'ouverture en arrière-plan, la
+    /// page déposée est immédiatement chargée.
+    pub fn open_foreground_tab(&self, url: &str, title: &str) {
+        let group = {
+            let tabs = self.tabs.borrow();
+            tabs.active()
+                .map(|tab| tab.group_id)
+                .unwrap_or_else(|| tabs.default_group_id())
+        };
+        let result = self.tabs.borrow_mut().add(url, title, group);
+        match result {
+            Ok(id) => {
+                self.tabs.borrow_mut().select(id);
+                self.tabs.borrow_mut().move_active(group);
+                self.hide_tab_preview();
+                self.hide_category_actions();
+                self.load_active_tab();
+                self.select_tab(0);
+                self.save_tabs();
+                self.refresh_tabs();
+            }
+            Err(error) => self.tabs_error(error),
+        }
+    }
+
     pub fn new_browser_tab(&self) {
-        let group = self
-            .tabs
-            .borrow()
-            .active()
-            .map(|tab| tab.group_id)
-            .unwrap_or(0);
+        let group = {
+            let tabs = self.tabs.borrow();
+            tabs.active()
+                .map(|tab| tab.group_id)
+                .unwrap_or_else(|| tabs.default_group_id())
+        };
         let result = self.tabs.borrow_mut().add("", "", group);
         match result {
             Ok(id) => {
@@ -273,7 +312,6 @@ impl Browser {
         }
         self.reset_credentials_page();
         let _ = self.credentials_window.hide();
-        let _ = self.find.hide();
         self.page_generation
             .set(self.page_generation.get().wrapping_add(1));
         self.summary_serial
@@ -294,6 +332,27 @@ impl Browser {
         self.load_active_tab_inner(false);
     }
 
+    /// Ferme un onglet. Si l'onglet actif est fermé sans onglets persistants,
+    /// sa WebView est réutilisée pour l'onglet suivant avant tout nettoyage.
+    pub(crate) fn close_browser_tab(&self, id: i32) {
+        self.invalidate_tab_preview(id);
+        let active_closed = self.tabs.borrow_mut().close(id);
+        let persistent = self.preferences.borrow().persistent_tabs;
+        let has_next = self.tabs.borrow().active_id().is_some();
+        if active_closed && !persistent && has_next {
+            self.load_active_tab();
+            // Sans effet si la WebView a été réutilisée ; nettoie sinon.
+            self.dispose_tab_webview(id);
+        } else {
+            self.dispose_tab_webview(id);
+            if active_closed {
+                self.load_active_tab();
+            }
+        }
+        self.save_tabs();
+        self.refresh_tabs();
+    }
+
     pub fn load_active_tab_forced(&self) {
         self.load_active_tab_inner(true);
     }
@@ -311,6 +370,7 @@ impl Browser {
         let previous_id = self.loaded_tab_id.get();
         self.navigation_timer.stop();
         self.hide_tab_preview();
+        self.hide_category_actions();
         if previous_id != Some(id) {
             if let Some(previous) = previous_id {
                 self.snapshot_active_tab(previous);
@@ -326,6 +386,12 @@ impl Browser {
                 }
             }
             if !persistent {
+                // Onglets non persistants : conserver une seule WebView, mais la
+                // réutiliser pour le nouvel onglet au lieu de la détruire et d'en
+                // recréer une (création WebView2 très coûteuse sur le thread UI).
+                if let Some(previous) = previous_id {
+                    self.reuse_webview_for_tab(previous, id);
+                }
                 self.evict_non_active_webviews();
             }
             self.navigation.take();
@@ -360,16 +426,6 @@ impl Browser {
         self.local_fallback.set(false);
         self.markdown_rendered.set(false);
         self.invalidate_tab_preview(id);
-        self.clear_media_for_tab(id);
-        if media::is_media_url(&url) {
-            self.media_states.borrow_mut().insert(
-                id,
-                media::MediaState {
-                    present: true,
-                    ..media::MediaState::default()
-                },
-            );
-        }
         if let Some((navigation_id, _)) = self.navigation.take()
             && let Some(runtime) = self.runtime_for(id)
         {
@@ -495,35 +551,45 @@ impl Browser {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
-        let contents: Vec<Rc<wry::WebView>> = self
+        // Seule la WebView de l'onglet actif est positionnée ici : les onglets
+        // cachés reçoivent leur géométrie au moment où ils deviennent actifs.
+        let active = self.active_tab_id();
+        let runtimes: Vec<Rc<TabRuntime>> = self
             .contents
             .borrow()
             .values()
-            .map(|runtime| runtime.webview.clone())
+            .filter(|runtime| Some(runtime.id.get()) == active)
+            .cloned()
             .collect();
-        if contents.is_empty() {
+        if runtimes.is_empty() {
             return;
         }
-        let bottom = if ui.get_media_visible() && ui.get_active_tab() == 0 && !ui.get_is_home() {
-            crate::media::MEDIA_BAR_HEIGHT
-        } else {
-            0.0
-        };
         ui.window().with_winit_window(|window| {
-            let bounds = crate::content_bounds_with_sidebar_and_bottom(
+            let bounds = crate::content_bounds_with_sidebar_top_and_bottom(
                 window.inner_size(),
                 window.scale_factor(),
                 ui.get_toolbar_visible(),
+                ui.get_toolbar_height() as f64,
                 ui.get_sidebar_width() as f64,
-                bottom,
             );
-            for content in &contents {
-                if let Err(error) = content.set_bounds(bounds) {
+            let key = match (bounds.position, bounds.size) {
+                (wry::dpi::Position::Physical(position), wry::dpi::Size::Physical(size)) => {
+                    (position.x, position.y, size.width, size.height)
+                }
+                _ => return,
+            };
+            for runtime in &runtimes {
+                if runtime.bounds.get() == Some(key) {
+                    continue;
+                }
+                if let Err(error) = runtime.webview.set_bounds(bounds) {
                     self.report_error(error.to_string());
                     break;
                 }
+                runtime.bounds.set(Some(key));
             }
         });
+        self.reposition_zoom_indicator();
     }
 
     pub(crate) fn schedule_tab_preview_capture(&self, tab_id: i32) {
@@ -634,49 +700,25 @@ impl Browser {
 
     pub fn bind_tab_navigation(
         self: &Rc<Self>,
-        tab_id: i32,
+        tab_id: Rc<Cell<i32>>,
         content: &WebView,
     ) -> windows::core::Result<()> {
         let owner = crate::adblock::Adblock::owner_of(content);
-        // Wry convertit la source des messages en http::Uri. Une URL file:///
-        // sans autorité n'est pas une URI HTTP valide et son message se perd.
-        let weak = Rc::downgrade(self);
-        let media_message = WebMessageReceivedEventHandler::create(Box::new(move |core, args| {
-            let (Some(browser), Some(core), Some(args)) = (weak.upgrade(), core, args) else {
-                return Ok(());
-            };
-            if browser.adblock_owner_for_tab(tab_id) != owner
-                || browser.tab_pending(tab_id).is_some()
-            {
-                return Ok(());
-            }
-            let mut body = PWSTR::null();
-            // Les chaînes COM appartiennent à l'appelant ; take_pwstr les libère.
-            if unsafe { args.TryGetWebMessageAsString(&mut body) }.is_err() {
-                return Ok(());
-            }
-            let Some(state) = media::parse_report(&take_pwstr(body)) else {
-                return Ok(());
-            };
-            let mut source = PWSTR::null();
-            unsafe {
-                args.Source(&mut source)?;
-            }
-            let source = take_pwstr(source);
-            let mut current = PWSTR::null();
-            unsafe {
-                core.Source(&mut current)?;
-            }
-            if source == take_pwstr(current) {
-                browser.handle_media_report(tab_id, state);
-            }
-            Ok(())
-        }));
+        let started_tab = tab_id.clone();
+        let loading_tab = tab_id.clone();
+        let completed_tab = tab_id.clone();
         let weak = Rc::downgrade(self);
         let started = NavigationStartingEventHandler::create(Box::new(move |_, args| {
             let (Some(browser), Some(args)) = (weak.upgrade(), args) else {
                 return Ok(());
             };
+            let tab_id = started_tab.get();
+            // Une nouvelle navigation remplace l'éventuel téléchargement
+            // précédent : le drapeau sera reposé par DownloadStarting si cette
+            // navigation aboutit elle-même à un téléchargement.
+            if let Some(runtime) = browser.runtime_for(tab_id) {
+                runtime.download_started.set(None);
+            }
             let mut navigation_id = 0;
             let mut uri = PWSTR::null();
             // SAFETY: arguments COM sur le thread UI du moteur.
@@ -729,19 +771,6 @@ impl Browser {
                 }
                 browser.tabs.borrow_mut().navigate_tab(id, &url);
             }
-            browser.clear_media_for_tab(id);
-            if crate::media::is_media_url(&url) {
-                browser.media_states.borrow_mut().insert(
-                    id,
-                    crate::media::MediaState {
-                        present: true,
-                        ..crate::media::MediaState::default()
-                    },
-                );
-                if active == Some(id) {
-                    browser.sync_media_ui();
-                }
-            }
             browser.set_tab_navigation(id, Some((navigation_id, id)));
             browser.set_tab_markdown_rendered(id, false);
             browser.adblock.note_navigation(&url, owner);
@@ -779,6 +808,7 @@ impl Browser {
             let (Some(browser), Some(args)) = (weak.upgrade(), args) else {
                 return Ok(());
             };
+            let tab_id = loading_tab.get();
             let mut navigation_id = 0;
             unsafe {
                 args.NavigationId(&mut navigation_id)?;
@@ -800,6 +830,7 @@ impl Browser {
             let (Some(browser), Some(core), Some(args)) = (weak.upgrade(), core, args) else {
                 return Ok(());
             };
+            let tab_id = completed_tab.get();
             let mut navigation_id = 0;
             let mut success = windows::core::BOOL::default();
             unsafe {
@@ -844,9 +875,6 @@ impl Browser {
                 || (local_media
                     && status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED
                     && browser.tab_ready(tab_id));
-            if local_media && let Some(content) = browser.content_for_tab(tab_id) {
-                let _ = content.evaluate_script(media::PLAYER_SCRIPT);
-            }
             {
                 state.loading = false;
                 if loaded {
@@ -864,7 +892,7 @@ impl Browser {
                         state.loading = true;
                         fallback = Some(target);
                     }
-                    if fallback.is_none() {
+                    if fallback.is_none() && !browser.download_started_recently(tab_id) {
                         state.error = Some(format!(
                             "Chargement impossible (code {}). Actualisez pour réessayer.",
                             status.0
@@ -908,6 +936,7 @@ impl Browser {
                 browser.history_result(result);
                 browser.refresh_history();
                 browser.schedule_tab_preview_capture(tab_id);
+                browser.request_favicon(tab_id);
             }
             if is_active {
                 let _ = browser
@@ -921,10 +950,12 @@ impl Browser {
             Ok(())
         }));
         let weak = Rc::downgrade(self);
+        let title_tab = tab_id.clone();
         let title_changed = DocumentTitleChangedEventHandler::create(Box::new(move |core, _| {
             let (Some(browser), Some(core)) = (weak.upgrade(), core) else {
                 return Ok(());
             };
+            let tab_id = title_tab.get();
             if browser.adblock_owner_for_tab(tab_id) != owner
                 || browser.tab_pending(tab_id).is_some()
                 || browser.tab_navigation(tab_id).is_none()
@@ -969,17 +1000,143 @@ impl Browser {
             }
             Ok(())
         }));
+        let favicon_browser = Rc::downgrade(self);
+        let favicon_tab = tab_id.clone();
+        let favicon_changed = FaviconChangedEventHandler::create(Box::new(move |_, _| {
+            if let Some(browser) = favicon_browser.upgrade() {
+                browser.request_favicon(favicon_tab.get());
+            }
+            Ok(())
+        }));
         unsafe {
             let core = content.controller().CoreWebView2()?;
             let mut token = 0;
-            core.add_WebMessageReceived(&media_message, &mut token)?;
             core.add_NavigationStarting(&started, &mut token)?;
             core.add_ContentLoading(&content_loading, &mut token)?;
             core.add_NavigationCompleted(&completed, &mut token)?;
             core.add_DocumentTitleChanged(&title_changed, &mut token)?;
+            if let Ok(core) = core.cast::<ICoreWebView2_15>() {
+                let _ = core.add_FaviconChanged(&favicon_changed, &mut token);
+            }
         }
         Ok(())
     }
+
+    pub(crate) fn favicon_for_url(&self, url: &str) -> Option<slint::Image> {
+        let domain = crate::presentation::site_appearance(url).domain;
+        if domain.is_empty() {
+            return None;
+        }
+        if let Some(image) = self.favicons.borrow().get(&domain) {
+            return Some(image.clone());
+        }
+        let bytes = std::fs::read(favicon_cache_path(&self.data_dir, &domain)).ok()?;
+        let image = decode_favicon(&bytes)?;
+        self.favicons.borrow_mut().insert(domain, image.clone());
+        Some(image)
+    }
+
+    pub(crate) fn request_favicon(self: &Rc<Self>, tab_id: i32) {
+        let Some(content) = self.content_for_tab(tab_id) else {
+            return;
+        };
+        let Ok(url) = content.url() else {
+            return;
+        };
+        let domain = crate::presentation::site_appearance(&url).domain;
+        if domain.is_empty() || self.favicons.borrow().contains_key(&domain) {
+            return;
+        }
+        if !self.favicon_pending.borrow_mut().insert(domain.clone()) {
+            return;
+        }
+        let Ok(core) = (unsafe { content.controller().CoreWebView2() }) else {
+            self.favicon_pending.borrow_mut().remove(&domain);
+            return;
+        };
+        let Ok(core) = core.cast::<ICoreWebView2_15>() else {
+            self.favicon_pending.borrow_mut().remove(&domain);
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        let done_domain = domain.clone();
+        let handler = GetFaviconCompletedHandler::create(Box::new(move |errorcode, stream| {
+            let bytes = if errorcode.is_ok() {
+                stream.and_then(|stream| read_stream_bytes(&stream, 512 * 1024))
+            } else {
+                None
+            };
+            if let Some(browser) = weak.upgrade() {
+                browser.finish_favicon(&done_domain, bytes);
+            }
+            Ok(())
+        }));
+        if unsafe { core.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &handler) }.is_err() {
+            self.favicon_pending.borrow_mut().remove(&domain);
+        }
+    }
+
+    fn finish_favicon(&self, domain: &str, bytes: Option<Vec<u8>>) {
+        self.favicon_pending.borrow_mut().remove(domain);
+        let Some(bytes) = bytes else {
+            return;
+        };
+        let Some(image) = decode_favicon(&bytes) else {
+            return;
+        };
+        let path = favicon_cache_path(&self.data_dir, domain);
+        if let Some(parent) = path.parent()
+            && std::fs::create_dir_all(parent).is_ok()
+        {
+            let _ = std::fs::write(path, &bytes);
+        }
+        self.favicons.borrow_mut().insert(domain.to_owned(), image);
+        self.refresh_home();
+        self.refresh_shortcuts();
+    }
+}
+
+fn favicon_cache_path(data_dir: &std::path::Path, domain: &str) -> std::path::PathBuf {
+    let hash = domain.bytes().fold(2166136261u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(1099511628211)
+    });
+    data_dir.join("favicons").join(format!("{hash:016x}.png"))
+}
+
+fn decode_favicon(bytes: &[u8]) -> Option<slint::Image> {
+    let decoded = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?;
+    let rgba = decoded.thumbnail(64, 64).into_rgba8();
+    Some(slint::Image::from_rgba8(
+        slint::SharedPixelBuffer::clone_from_slice(rgba.as_raw(), rgba.width(), rgba.height()),
+    ))
+}
+
+fn read_stream_bytes(stream: &IStream, limit: usize) -> Option<Vec<u8>> {
+    let mut stat = STATSTG::default();
+    unsafe {
+        stream.Stat(&mut stat, STATFLAG_NONAME).ok()?;
+    }
+    let size = usize::try_from(stat.cbSize).ok()?;
+    if size == 0 || size > limit {
+        return None;
+    }
+    unsafe {
+        stream.Seek(0, STREAM_SEEK_SET, None).ok()?;
+    }
+    let mut bytes = vec![0u8; size];
+    let mut read = 0u32;
+    unsafe {
+        if stream
+            .Read(bytes.as_mut_ptr().cast(), size as u32, Some(&mut read))
+            .is_err()
+        {
+            return None;
+        }
+    }
+    if read as usize != size {
+        return None;
+    }
+    Some(bytes)
 }
 
 fn ui_engine(browser: &Browser) -> i32 {

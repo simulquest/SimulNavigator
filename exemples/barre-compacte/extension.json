@@ -1,0 +1,46 @@
+{
+  "id": "exemple.barre-compacte",
+  "name": "Barre compacte",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Barre plus basse, capsules resserrées et boutons secondaires réorganisés.",
+  "author": "SimulNavigator",
+  "permissions": [
+    "ui.layout"
+  ],
+  "contributes": {
+    "tokens": {
+      "toolbar_height": 62,
+      "toolbar_gap": 6,
+      "radius": 16
+    },
+    "layout": {
+      "toolbar": {
+        "height": 62,
+        "gap": 6
+      },
+      "toolbar.capsule-nav": {
+        "radius": 18
+      },
+      "toolbar.capsule-views": {
+        "radius": 18
+      },
+      "toolbar.star": {
+        "visible": false
+      },
+      "toolbar.md": {
+        "visible": false
+      },
+      "toolbar.key": {
+        "after": "app.settings",
+        "color": "#7cc8ff"
+      },
+      "nav.home": {
+        "size": 26
+      },
+      "nav.tabs-toggle": {
+        "color": "#7cc8ff"
+      }
+    }
+  }
+}

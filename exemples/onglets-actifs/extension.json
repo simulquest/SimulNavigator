@@ -1,0 +1,74 @@
+{
+  "id": "exemple.onglets-actifs",
+  "name": "Onglets actifs",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Compteur d'onglets mis à jour par événements, bouton dans la barre et commandes de navigation entre onglets.",
+  "author": "SimulNavigator",
+  "permissions": [
+    "ui.layout",
+    "ui.elements",
+    "tabs.read",
+    "tabs.manage",
+    "commands",
+    "events"
+  ],
+  "contributes": {
+    "tokens": {
+      "accent": "#7cc8ff",
+      "radius": 18
+    },
+    "layout": {
+      "toolbar": {
+        "height": 96
+      },
+      "home.greeting": {
+        "text": "Bonjour ! Vos onglets sont à portée de clic."
+      },
+      "toolbar.compteur": {
+        "kind": "button",
+        "slot": "toolbar.extra",
+        "x": 16,
+        "y": 70,
+        "width": 150,
+        "height": 24,
+        "text": "Onglets : 1",
+        "command": "onglets.suivant",
+        "background": "#7cc8ff",
+        "color": "#07131f",
+        "radius": 12,
+        "bold": true,
+        "font-size": 12
+      }
+    },
+    "elements": [
+      {
+        "id": "home.compteur-onglets",
+        "slot": "home.extra",
+        "kind": "text",
+        "x": "72%",
+        "y": "90%",
+        "width": "26%",
+        "height": 26,
+        "text": "Onglets ouverts : 1",
+        "color": "#7cc8ff",
+        "font-size": 13,
+        "bold": true,
+        "align": "right"
+      }
+    ],
+    "commands": [
+      {
+        "id": "onglets.suivant",
+        "title": "Onglet suivant"
+      },
+      {
+        "id": "onglets.fermer",
+        "title": "Fermer l'onglet actif"
+      }
+    ],
+    "scripts": {
+      "main": "main.js"
+    }
+  }
+}

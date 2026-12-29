@@ -1,0 +1,29 @@
+{
+  "id": "exemple.theme-crepuscule",
+  "name": "Thème Crépuscule",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Palette ambre et rose, coins adoucis et fond crépusculaire local.",
+  "author": "SimulNavigator",
+  "permissions": [
+    "ui.layout",
+    "ui.background"
+  ],
+  "contributes": {
+    "tokens": {
+      "accent_dark": "#ffb86b",
+      "accent_light": "#a34d00",
+      "surface_dark": "#17100a",
+      "surface_light": "#fdf3e3",
+      "halo1": "#d97706",
+      "halo2": "#f43f5e",
+      "radius": 18
+    },
+    "background": {
+      "type": "image",
+      "image": "images/crepuscule.png",
+      "fit": "cover",
+      "dim": 0.35
+    }
+  }
+}

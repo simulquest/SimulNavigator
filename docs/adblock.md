@@ -247,7 +247,7 @@ si le cast échoue), filtre `"*"` / `ALL` / `ALL_SOURCES`, handler
 
 ### 4.3 Listes, cache, mise à jour
 
-- Thread de fond (`std::thread::spawn`, patron `email_api.rs:481`) avec `reqwest` blocking :
+- Thread de fond (`std::thread::spawn`, patron `ai.rs`) avec `reqwest` blocking :
   téléchargement HTTPS uniquement, `If-None-Match`/ETag, parsing des métadonnées
   (`! Version:`, `Expires:`), comptage de règles plausible, **remplacement atomique**
   (patron temp+rename de `storage.rs`, hors `write_json` plafonné à 4 Mio — écrire le
@@ -486,6 +486,24 @@ Journal `adblock.log` de l'utilisateur : phase 0 confirmée en réel (152 874 r�
      remplace le secours, la page courante est ré-amorcée (script enregistré pour les
      navigations futures + évaluation dans le document déjà ouvert) au lieu d'un simple
      `__saReset` qui ne pouvait rien injecter si le script document-start manquait.
+### Correctif ressources scriptlets et `scriptletGlobals` (25/12/2026)
+
+- **Cause principale** : `RESOURCES_URL` pointait vers `normal88/brave-rust`
+  (dépôt inaccessible, réponse HTTP 404). Sans `resources.json`, `engine.use_resources`
+  n'était jamais appelé, `url_cosmetic_resources().injected_script` restait vide et
+  toutes les règles `+js(...)` de YouTube étaient silencieusement inertes.
+- **Correctif** : URL épinglée sur la version du crate
+  (`https://raw.githubusercontent.com/brave/adblock-rust/v0.14.0/data/brave/brave-resources.json`,
+  216 entrées, HTTP 200).
+- **Seconde cause** : les scriptlets générés par le crate référencent la globale
+  `scriptletGlobals` (utilisée par `safeSelf`) que WebView2 ne fournit pas ; sans elle,
+  chaque scriptlet levait `ReferenceError: scriptletGlobals is not defined`, avalé par le
+  `try/catch` du script document-start. Le wrapper injecte désormais
+  `var scriptletGlobals={};` avant les scriptlets. Cache moteur invalidé (v6).
+- **Vérifié hors app (25/12/2026)** : listes réelles + ressources réelles → script
+  YouTube watch de 78 012 octets, syntaxe `node --check` valide, exécution sans erreur
+  dans un DOM simulé, suppression effective de `adPlacements`/`adSlots` dans des
+  réponses `fetch` et `XHR` `youtubei/v1/player` simulées.
 - **Limites inchangées** : `$replace=`, HTML filtering `##^`, `denyallow=` restent hors
   du crate ; YouTube peut modifier ses réponses ou ajouter des contre-mesures. Le
   blocage des pubs vidéo repose sur les listes uBlock à jour et leurs scriptlets, sans

@@ -10,6 +10,11 @@ const MAX_TABS: usize = 200;
 const MAX_GROUPS: usize = 32;
 const MAX_NAVIGATION: usize = 100;
 const MAX_NAVIGATION_BYTES: usize = 8 * 1024 * 1024;
+const DEFAULT_UNGROUPED_NAME: &str = "Sans catégorie";
+
+fn default_ungrouped_name() -> String {
+    DEFAULT_UNGROUPED_NAME.into()
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Tab {
@@ -34,8 +39,12 @@ pub struct Group {
 pub struct Tabs {
     pub tabs: Vec<Tab>,
     pub groups: Vec<Group>,
+    #[serde(default = "default_ungrouped_name")]
+    pub ungrouped_name: String,
     #[serde(default)]
     pub ungrouped_collapsed: bool,
+    #[serde(default)]
+    pub ungrouped_hidden: bool,
     #[serde(skip)]
     active: Option<i32>,
 }
@@ -45,7 +54,9 @@ impl Default for Tabs {
         let mut tabs = Self {
             tabs: Vec::new(),
             groups: Vec::new(),
+            ungrouped_name: default_ungrouped_name(),
             ungrouped_collapsed: false,
+            ungrouped_hidden: false,
             active: None,
         };
         let id = tabs.add("", "", 0).expect("premier onglet");
@@ -79,7 +90,9 @@ impl Tabs {
                     collapsed: g.collapsed,
                 })
                 .collect(),
+            ungrouped_name: self.ungrouped_name.clone(),
             ungrouped_collapsed: self.ungrouped_collapsed,
+            ungrouped_hidden: self.ungrouped_hidden,
             active: None,
         }
     }
@@ -101,6 +114,14 @@ impl Tabs {
         let mut groups = HashSet::from([0]);
         if self.tabs.len() > MAX_TABS || self.groups.len() > MAX_GROUPS {
             return Err(io::Error::other("Trop d'onglets ou de catégories."));
+        }
+        if self.ungrouped_name.trim().is_empty()
+            || self.ungrouped_name.chars().count() > 80
+            || self.ungrouped_name.chars().any(char::is_control)
+            || (self.ungrouped_hidden
+                && (self.groups.is_empty() || self.tabs.iter().any(|tab| tab.group_id == 0)))
+        {
+            return Err(io::Error::other("Catégorie invalide."));
         }
         for group in &self.groups {
             if group.id <= 0
@@ -316,6 +337,13 @@ impl Tabs {
 
     pub fn rename_group(&mut self, id: i32, name: &str) -> Result<(), &'static str> {
         let name = group_name(name)?;
+        if id == 0 {
+            if self.ungrouped_hidden {
+                return Err("Catégorie introuvable.");
+            }
+            self.ungrouped_name = name;
+            return Ok(());
+        }
         let group = self
             .groups
             .iter_mut()
@@ -335,12 +363,57 @@ impl Tabs {
         }
     }
 
-    pub fn delete_group(&mut self, id: i32) {
+    pub fn delete_group(&mut self, id: i32) -> Result<(), &'static str> {
+        if id == 0 {
+            if self.ungrouped_hidden {
+                return Err("Catégorie introuvable.");
+            }
+            let Some(target) = self.groups.first().map(|group| group.id) else {
+                return Err("Créez une autre catégorie avant de supprimer celle-ci.");
+            };
+            for tab in &mut self.tabs {
+                if tab.group_id == 0 {
+                    tab.group_id = target;
+                }
+            }
+            if let Some(group) = self.groups.iter_mut().find(|group| group.id == target) {
+                group.collapsed = false;
+            }
+            self.ungrouped_collapsed = false;
+            self.ungrouped_hidden = true;
+            return Ok(());
+        }
         self.groups.retain(|group| group.id != id);
+        let fallback = if self.ungrouped_hidden {
+            match self.groups.first().map(|group| group.id) {
+                Some(id) => id,
+                None => {
+                    self.ungrouped_hidden = false;
+                    0
+                }
+            }
+        } else {
+            0
+        };
         for tab in &mut self.tabs {
             if tab.group_id == id {
-                tab.group_id = 0;
+                tab.group_id = fallback;
             }
+        }
+        if fallback == 0 {
+            self.ungrouped_collapsed = false;
+        }
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == fallback) {
+            group.collapsed = false;
+        }
+        Ok(())
+    }
+
+    pub fn default_group_id(&self) -> i32 {
+        if self.ungrouped_hidden {
+            self.groups.first().map(|group| group.id).unwrap_or(0)
+        } else {
+            0
         }
     }
 
@@ -489,9 +562,29 @@ mod tests {
         tabs.toggle_group(id);
         assert!(tabs.groups[0].collapsed);
         tabs.rename_group(id, "Études").unwrap();
-        tabs.delete_group(id);
+        tabs.delete_group(id).unwrap();
         assert_eq!(tabs.active().unwrap().group_id, 0);
         assert_eq!(tabs.tabs.len(), 1);
+    }
+
+    #[test]
+    fn default_group_can_be_renamed_and_deleted_without_losing_tabs() {
+        let mut tabs = Tabs::default();
+        tabs.rename_group(0, "Non classés").unwrap();
+        assert_eq!(tabs.ungrouped_name, "Non classés");
+        assert!(tabs.delete_group(0).is_err());
+        tabs.create_group("Travail").unwrap();
+        let id = tabs.groups[0].id;
+        let active = tabs.active_id().unwrap();
+        tabs.delete_group(0).unwrap();
+        assert!(tabs.ungrouped_hidden);
+        assert_eq!(tabs.tab_by_id(active).unwrap().group_id, id);
+        assert_eq!(tabs.default_group_id(), id);
+        let json = serde_json::to_string(&tabs).unwrap();
+        let restored: Tabs = serde_json::from_str(&json).unwrap();
+        restored.validate().unwrap();
+        assert!(restored.ungrouped_hidden);
+        assert_eq!(restored.ungrouped_name, "Non classés");
     }
 
     #[test]

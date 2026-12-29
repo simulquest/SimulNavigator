@@ -1,7 +1,7 @@
 //! Plein écran événementiel, suspension facultative et initialisation à la demande.
 use crate::{Browser, TabRuntime};
 use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, ExecuteScriptCompletedHandler,
     IsDocumentPlayingAudioChangedEventHandler,
@@ -11,6 +11,7 @@ use webview2_com::{
         ICoreWebView2PermissionRequestedEventArgs3,
     },
     PermissionRequestedEventHandler, ScreenCaptureStartingEventHandler, TrySuspendCompletedHandler,
+    ZoomFactorChangedEventHandler,
 };
 use windows::core::Interface;
 use wry::{WebView, WebViewExtWindows};
@@ -105,13 +106,17 @@ impl Browser {
 
     pub(crate) fn bind_lifecycle(
         &self,
-        tab_id: i32,
+        tab_id: Rc<Cell<i32>>,
         content: &WebView,
     ) -> windows::core::Result<()> {
         let ui = self.ui.clone();
         let weak_browser = self.weak_self.clone();
+        let zoom_browser = self.weak_self.clone();
+        let zoom_tab_id = tab_id.clone();
+        let audio_tab_id = tab_id.clone();
         let handler =
             ContainsFullScreenElementChangedEventHandler::create(Box::new(move |core, _| {
+                let tab_id = tab_id.get();
                 if let Some(core) = core {
                     let mut value = windows::core::BOOL::default();
                     unsafe {
@@ -161,6 +166,7 @@ impl Browser {
                 let ui = self.ui.clone();
                 let handler =
                     IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |_, _| {
+                        let tab_id = audio_tab_id.get();
                         let _ = ui.upgrade_in_event_loop(move |ui| {
                             ui.invoke_web_activity_changed(tab_id)
                         });
@@ -168,6 +174,20 @@ impl Browser {
                     }));
                 audio.add_IsDocumentPlayingAudioChanged(&handler, &mut token)?;
             }
+            let zoom_handler =
+                ZoomFactorChangedEventHandler::create(Box::new(move |controller, _| {
+                    if let Some(controller) = controller {
+                        let mut factor = 1.0f64;
+                        controller.ZoomFactor(&mut factor)?;
+                        if let Some(browser) = zoom_browser.upgrade() {
+                            browser.on_zoom_factor_changed(zoom_tab_id.get(), factor);
+                        }
+                    }
+                    Ok(())
+                }));
+            content
+                .controller()
+                .add_ZoomFactorChanged(&zoom_handler, &mut token)?;
         }
         Ok(())
     }
@@ -186,7 +206,6 @@ impl Browser {
                 })
             });
         }
-        self.sync_media_ui();
         self.sync_toolbar_monitor();
     }
 
@@ -229,11 +248,28 @@ impl Browser {
     }
 
     fn should_suspend(&self, runtime: &TabRuntime) -> bool {
-        self.preferences.borrow().suspend_hidden_pages
-            && !runtime.visible.get()
-            && !self.tab_state_snapshot(runtime.id).loading
-            && self.tab_pending(runtime.id).is_none()
-            && !self.downloads.has_active()
+        if !self.preferences.borrow().suspend_hidden_pages
+            || runtime.visible.get()
+            || self.downloads.has_active()
+        {
+            return false;
+        }
+        let tab_id = runtime.id.get();
+        let is_active = self.active_tab_id() == Some(tab_id);
+        let loading = if is_active {
+            self.state.borrow().loading
+        } else {
+            runtime.state.borrow().loading
+        };
+        if loading {
+            return false;
+        }
+        let pending = if is_active {
+            self.pending_navigation.borrow().is_some()
+        } else {
+            runtime.pending.borrow().is_some()
+        };
+        !pending
     }
 
     pub(crate) fn resume_web(&self) {
@@ -251,20 +287,23 @@ impl Browser {
         // (ou la fin de la navigation) tardent : sinon l'écran reste vide.
         let visible = !self.minimized.get()
             && ui.get_active_tab() == 0
+            && !ui.get_category_dialog_open()
+            && !ui.get_update_dialog_open()
             && !state.url.is_empty()
             && (!state.loading || self.content_ready.get())
             && self.pending_navigation.borrow().is_none();
         drop(state);
+        if self.contents.borrow().is_empty() {
+            return;
+        }
         let active_id = self.active_tab_id();
         let runtimes: Vec<_> = self.contents.borrow().values().cloned().collect();
         for runtime in runtimes {
-            let show = visible && Some(runtime.id) == active_id;
-            if show {
-                runtime.resume();
-            }
+            let runtime_id = runtime.id.get();
+            let show = visible && Some(runtime_id) == active_id;
             if runtime.visible.get() != show {
                 if let Err(error) = runtime.webview.set_visible(show) {
-                    eprintln!("Visibilité de l'onglet {} : {error}", runtime.id);
+                    eprintln!("Visibilité de l'onglet {runtime_id} : {error}");
                     continue;
                 }
                 runtime.visible.set(show);
@@ -299,12 +338,13 @@ impl Browser {
     fn check_media_before_suspend(&self, runtime: &Rc<TabRuntime>) {
         let weak = self.weak_self.clone();
         let target = Rc::downgrade(runtime);
-        let navigation = self.tab_navigation(runtime.id);
+        let tab_id = runtime.id.get();
+        let navigation = self.tab_navigation(tab_id);
         let handler = ExecuteScriptCompletedHandler::create(Box::new(move |status, json| {
             if status.is_ok()
                 && json == "false"
                 && let (Some(browser), Some(runtime)) = (weak.upgrade(), target.upgrade())
-                && browser.tab_navigation(runtime.id) == navigation
+                && browser.tab_navigation(tab_id) == navigation
                 && browser.should_suspend(&runtime)
             {
                 runtime.suspend();
@@ -323,11 +363,30 @@ impl Browser {
 }
 
 impl TabRuntime {
-    fn resume(&self) {
+    /// Réattache la WebView à un autre onglet (onglets non persistants) : la
+    /// page précédente est abandonnée, les gestionnaires suivent le nouvel onglet.
+    pub(crate) fn rebind(&self, tab_id: i32) {
+        self.id.set(tab_id);
         self.idle_timer.stop();
+        self.resume();
+        *self.state.borrow_mut() = crate::BrowserState::default();
+        *self.navigation.borrow_mut() = None;
+        self.retired.borrow_mut().clear();
+        *self.pending.borrow_mut() = None;
+        self.content_ready.set(false);
+        self.local_fallback.set(false);
+        self.markdown_rendered.set(false);
+        self.download_started.set(None);
+    }
+
+    fn resume(&self) {
         if !self.suspended.replace(false) {
+            if self.idle_timer.running() {
+                self.idle_timer.stop();
+            }
             return;
         }
+        self.idle_timer.stop();
         unsafe {
             if let Ok(core) = self.webview.controller().CoreWebView2() {
                 if let Ok(memory) = core.cast::<ICoreWebView2_19>() {

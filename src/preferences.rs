@@ -18,6 +18,7 @@ pub struct Preferences {
     pub allow_camera: bool,
     pub allow_display_capture: bool,
     pub lightweight_ui: bool,
+    pub dark: bool,
     pub theme_index: i32,
     pub custom_theme: Option<crate::theme::CustomTheme>,
     pub custom_theme_active: bool,
@@ -30,6 +31,9 @@ pub struct Preferences {
     pub alt_navigation: bool,
     pub history_enabled: bool,
     pub download_directory: Option<std::path::PathBuf>,
+    /// Coché par défaut : enregistrement direct dans le dossier de destination.
+    /// Décoché : demander l'emplacement du fichier à chaque téléchargement.
+    pub download_direct: bool,
     pub adblock_enabled: bool,
     pub adblock_aggressive: bool,
     pub adblock_allowlist: Vec<String>,
@@ -61,6 +65,7 @@ impl Default for Preferences {
             allow_camera: false,
             allow_display_capture: false,
             lightweight_ui: false,
+            dark: true,
             theme_index: 0,
             custom_theme: None,
             custom_theme_active: false,
@@ -73,6 +78,7 @@ impl Default for Preferences {
             alt_navigation: true,
             history_enabled: true,
             download_directory: None,
+            download_direct: true,
             adblock_enabled: true,
             adblock_aggressive: false,
             adblock_allowlist: Vec::new(),
@@ -96,11 +102,13 @@ mod tests {
         assert!(prefs.ctrl_navigation && prefs.alt_navigation);
         assert!(prefs.history_enabled);
         assert!(prefs.download_directory.is_none());
+        assert!(prefs.download_direct);
         assert!(!prefs.suspend_hidden_pages);
         assert!(!prefs.persistent_tabs);
         assert!(!prefs.allow_microphone && !prefs.allow_camera);
         assert!(!prefs.allow_display_capture);
         assert!(!prefs.lightweight_ui);
+        assert!(prefs.dark);
         assert!(prefs.address_suggestions);
         assert_eq!(prefs.theme_index, 0);
         assert!(prefs.custom_theme.is_none());
@@ -135,12 +143,14 @@ mod tests {
         let prefs = Preferences {
             history_enabled: false,
             download_directory: Some(r"C:\Users\test\Documents\Téléchargements".into()),
+            download_direct: false,
             ..Preferences::default()
         };
         let reopened: Preferences =
             serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
         assert!(!reopened.history_enabled);
         assert_eq!(reopened.download_directory, prefs.download_directory);
+        assert!(!reopened.download_direct);
     }
 
     #[test]
@@ -170,12 +180,14 @@ mod tests {
         let prefs = Preferences {
             suspend_hidden_pages: true,
             lightweight_ui: true,
+            dark: false,
             ..Preferences::default()
         };
         let reopened: Preferences =
             serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
         assert!(reopened.suspend_hidden_pages);
         assert!(reopened.lightweight_ui);
+        assert!(!reopened.dark);
     }
 
     #[test]

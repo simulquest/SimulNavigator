@@ -7,7 +7,7 @@ use windows::Win32::{
     UI::{
         Input::KeyboardAndMouse::{
             GetKeyState, SetFocus, VK_CONTROL, VK_F5, VK_F11, VK_F12, VK_HOME, VK_LEFT, VK_MENU,
-            VK_RIGHT,
+            VK_OEM_COMMA, VK_RIGHT,
         },
         WindowsAndMessaging::{
             GA_ROOT, GetAncestor, MSG, WM_KEYDOWN, WM_LBUTTONDOWN, WM_SYSKEYDOWN,
@@ -177,6 +177,8 @@ fn shortcut(key: u16, control: bool, alt: bool) -> Option<i32> {
         key if control && key == b'L' as u16 => Some(4),
         key if control && !alt && key == b'T' as u16 => Some(9),
         key if control && !alt && key == b'W' as u16 => Some(10),
+        // Accès permanent aux réglages, même si la barre est personnalisée.
+        key if control && !alt && key == VK_OEM_COMMA.0 => Some(12),
         key if key == VK_F5.0 || (control && key == b'R' as u16) => Some(2),
         key if alt && key == VK_LEFT.0 => Some(0),
         key if alt && key == VK_RIGHT.0 => Some(1),
@@ -205,6 +207,7 @@ mod tests {
         assert_eq!(shortcut(b'R' as u16, true, false), Some(2));
         assert_eq!(shortcut(b'T' as u16, true, false), Some(9));
         assert_eq!(shortcut(b'W' as u16, true, false), Some(10));
+        assert_eq!(shortcut(VK_OEM_COMMA.0, true, false), Some(12));
         assert_eq!(shortcut(VK_F5.0, false, false), Some(2));
         assert_eq!(shortcut(VK_F11.0, false, false), Some(11));
         assert_eq!(shortcut(VK_LEFT.0, false, true), Some(0));

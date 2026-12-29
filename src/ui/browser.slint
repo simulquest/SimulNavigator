@@ -1,15 +1,14 @@
-import { LineEdit, ScrollView, ListView, Palette, TextEdit, Slider } from "std-widgets.slint";
-import { Design, DesignButton as Button, DesignLineEdit, AmbientBackground, Glass } from "design.slint";
+import { LineEdit, ScrollView, ListView, Palette, TextEdit } from "std-widgets.slint";
+import { Design, DesignButton as Button, DesignLineEdit, AmbientBackground, Glass, UiNode, UiNodeSlot } from "design.slint";
+import { SettingsNavItem, SettingsCard, SettingsRow, SettingsDivider, SettingsPill, SettingsSwitch, SettingsValuePill, SettingsSwatch, SettingsKeyField } from "settings.slint";
 export { Design }
+export { UiNode }
 import { HomePanel, SiteRow } from "home.slint";
 export { SiteRow }
 export { Palette }
 export { AssistantWindow } from "assistant.slint";
-export { FindWindow } from "find.slint";
 export { CredentialsWindow, CredentialRow } from "credentials.slint";
 import { CredentialRow, PasswordEdit } from "credentials.slint";
-export { EmailService, EmailLabelRow, EmailMessageRow, EmailAttachmentRow } from "email.slint";
-import { EmailPanel } from "email.slint";
 import { BrowserTabPanel } from "tabs.slint";
 export { TabTreeRow } from "tabs.slint";
 import { TabTreeRow } from "tabs.slint";
@@ -18,6 +17,9 @@ export struct HistoryRow { title: string, url: string, date: string }
 export struct SuggestionRow { title: string, url: string }
 export struct DownloadRow { id: int, name: string, path: string, details: string, progress: float, known-size: bool, active: bool, failed: bool }
 export struct SettingsSuggestionRow { label: string, section: int, section-name: string, target: string }
+export struct ToolbarButtonRow { id: string, kind: int, visible: bool, size: length, color: color, has-color: bool, has-icon: bool, custom-icon: image }
+export struct ExtensionRow { id: string, name: string, version: string, description: string, state: string, error: string, requested: string, granted: string, enabled: bool, ready: bool, has-script: bool }
+export struct ExtensionConsentRow { id: string, label: string, description: string }
 
 export component TabPreviewWindow inherits Window {
     no-frame: true;
@@ -34,9 +36,9 @@ export component TabPreviewWindow inherits Window {
     in property <string> preview-url: "";
     in property <bool> preview-available: false;
     Rectangle {
-        border-radius: 22px;
+        border-radius: 28px;
         border-width: 1px;
-        border-color: Design.foreground.with-alpha(14%);
+        border-color: Design.foreground.with-alpha(13%);
         background: Design.lightweight ? Design.panel : @linear-gradient(145deg, Design.surface.brighter(112%).with-alpha(97%) 0%, Design.surface.with-alpha(94%) 100%);
         drop-shadow-blur: Design.lightweight ? 0px : 30px;
         drop-shadow-offset-y: Design.lightweight ? 0px : 14px;
@@ -47,7 +49,7 @@ export component TabPreviewWindow inherits Window {
             spacing: 8px;
             Rectangle {
                 height: 150px;
-                border-radius: 12px;
+                border-radius: 16px;
                 background: Design.field;
                 clip: true;
                 if root.preview-available: Image {
@@ -59,7 +61,7 @@ export component TabPreviewWindow inherits Window {
                     image-fit: contain;
                 }
                 if !root.preview-available: Text {
-                    text: "Aucun aperçu pour le moment";
+                    text: "Aucun aperçu";
                     color: Design.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -67,6 +69,95 @@ export component TabPreviewWindow inherits Window {
             }
             Text { text: root.preview-title; color: Design.foreground; font-weight: 600; overflow: elide; accessible-role: none; }
             Text { text: root.preview-url; color: Design.muted; font-size: 11px; overflow: elide; accessible-role: none; }
+        }
+    }
+}
+
+export component CategoryActionsWindow inherits Window {
+    no-frame: true;
+    title: "Actions de la catégorie";
+    preferred-width: 220px;
+    preferred-height: 98px;
+    min-width: 180px;
+    min-height: 78px;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    background: transparent;
+    in property <string> group-name: "";
+    callback edit;
+    callback remove;
+    callback dismiss;
+    callback hover-changed(bool);
+    Rectangle {
+        border-radius: 28px;
+        border-width: 1px;
+        border-color: Design.foreground.with-alpha(13%);
+        background: Design.lightweight ? Design.panel : @linear-gradient(145deg, Design.surface.brighter(112%).with-alpha(97%) 0%, Design.surface.with-alpha(94%) 100%);
+        drop-shadow-blur: Design.lightweight ? 0px : 24px;
+        drop-shadow-offset-y: Design.lightweight ? 0px : 10px;
+        drop-shadow-color: Design.shadow;
+        hover-area := TouchArea {
+            changed has-hover => { root.hover-changed(self.has-hover); }
+        }
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text {
+                text: root.group-name;
+                color: Design.foreground;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Button { text: "Éditer"; horizontal-stretch: 1; accessible-label: "Renommer la catégorie " + root.group-name; clicked => { root.edit(); } }
+                Button { text: "Supprimer"; horizontal-stretch: 1; accessible-label: "Supprimer la catégorie " + root.group-name; clicked => { root.remove(); } }
+            }
+        }
+    }
+}
+
+export component ZoomIndicatorWindow inherits Window {
+    no-frame: true;
+    title: "Zoom";
+    preferred-width: 156px;
+    preferred-height: 54px;
+    min-width: 120px;
+    min-height: 42px;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    background: transparent;
+    in property <int> percent: 100;
+    callback reset;
+    callback hover-changed(bool);
+    property <bool> hovered: touch.has-hover;
+    Rectangle {
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: root.hovered ? Design.accent.with-alpha(75%) : Design.foreground.with-alpha(14%);
+        background: root.hovered ? Design.surface.mix(Design.accent, 86%) : (Design.lightweight ? Design.panel : @linear-gradient(145deg, Design.surface.brighter(112%).with-alpha(97%) 0%, Design.surface.with-alpha(94%) 100%));
+        drop-shadow-blur: Design.lightweight ? 0px : 22px;
+        drop-shadow-offset-y: Design.lightweight ? 0px : 8px;
+        drop-shadow-color: Design.shadow;
+        animate border-color, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+        accessible-role: button;
+        accessible-label: "Zoom " + root.percent + " %, cliquer pour revenir à 100 %";
+        accessible-action-default => { root.reset(); }
+        VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            alignment: center;
+            spacing: 0px;
+            Text { text: root.percent + " %"; color: Design.foreground; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
+            Text { text: root.percent == 100 ? "zoom par défaut" : "cliquer pour réinitialiser"; color: root.hovered ? Design.accent : Design.muted; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.reset(); }
+            changed has-hover => { root.hover-changed(self.has-hover); }
         }
     }
 }
@@ -104,7 +195,8 @@ export component SuggestionsWindow inherits Window {
                 for row in root.rows: Rectangle {
                     height: 32px;
                     border-radius: 12px;
-                    background: touch.has-hover ? Design.hover : transparent;
+                    background: touch.pressed ? Design.accent.with-alpha(35%) : touch.has-hover ? Design.hover : transparent;
+                    animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
                     touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(row.url); } }
                     HorizontalLayout {
                         padding-left: 10px;
@@ -129,10 +221,11 @@ component NavButton inherits Rectangle {
     in property <color> accent;
     in property <bool> selected;
     in property <bool> badge;
+    in property <length> button-size: 30px;
     callback clicked;
-    width: 30px;
-    height: 30px;
-    border-radius: 15px;
+    width: root.button-size;
+    height: root.button-size;
+    border-radius: root.button-size / 2;
     Rectangle {
         property <bool> actif: touch.has-hover || keys.has-focus || root.selected;
         property <length> marge: touch.pressed ? 4px : self.actif ? 1px : 6px;
@@ -158,7 +251,8 @@ component NavButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         source: root.icon;
-        colorize: root.foreground;
+        colorize: root.enabled && (touch.has-hover || keys.has-focus || root.selected) ? root.accent : root.foreground;
+        animate colorize { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
     }
     keys := FocusScope {
         enabled: root.enabled;
@@ -176,138 +270,6 @@ component NavButton inherits Rectangle {
         clicked => { keys.focus(); root.clicked(); }
     }
     public function focus-button() { keys.focus(); }
-}
-
-component MediaPlayerBar inherits Glass {
-    in property <bool> visible-state: false;
-    in property <bool> playing: false;
-    in property <bool> muted: false;
-    in-out property <float> volume: 1.0;
-    in property <float> rate: 1.0;
-    in-out property <float> progress: 0.0;
-    in property <string> current-label: "0:00";
-    in property <string> duration-label: "0:00";
-    in property <string> media-title: "";
-    callback toggle;
-    callback seek(float);
-    callback set-volume(float);
-    callback toggle-mute;
-    callback cycle-rate;
-    callback fullscreen;
-    callback close;
-    height: root.visible-state ? 56px : 0px;
-    border-radius: 20px;
-    clip: true;
-    visible: root.visible-state;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        padding-top: 6px;
-        padding-bottom: 6px;
-        spacing: 8px;
-        Button {
-            text: root.playing ? "❚❚" : "▶";
-            accessible-label: root.playing ? "Mettre la vidéo en pause" : "Lire la vidéo";
-            clicked => { root.toggle(); }
-        }
-        VerticalLayout {
-            spacing: 1px;
-            Text { text: root.media-title == "" ? "Lecture multimédia" : root.media-title; color: Design.foreground; font-size: 11px; font-weight: 600; overflow: elide; accessible-role: none; }
-            HorizontalLayout {
-                spacing: 5px;
-                Text { text: root.current-label; color: Design.muted; font-size: 11px; vertical-alignment: center; accessible-role: none; }
-                Text { text: root.duration-label; color: Design.muted; font-size: 11px; vertical-alignment: center; accessible-role: none; }
-            }
-            Slider {
-                height: 20px;
-                minimum: 0; maximum: 1; step: 0.01;
-                value <=> root.progress;
-                accessible-label: "Position de lecture";
-                changed(position) => { root.seek(position); }
-            }
-        }
-        Button {
-            text: root.muted || root.volume == 0.0 ? "🔇" : "🔊";
-            accessible-label: root.muted ? "Réactiver le son" : "Couper le son";
-            clicked => { root.toggle-mute(); }
-        }
-        Slider {
-            width: root.width < 500px ? 52px : 76px;
-            minimum: 0.0;
-            maximum: 1.0;
-            value <=> root.volume;
-            accessible-label: "Volume du média";
-            step: 0.05;
-            changed(level) => { root.set-volume(level); }
-        }
-        Button {
-            text: root.rate == 0.25 ? "0,25×" : root.rate == 0.5 ? "0,5×" : root.rate == 0.75 ? "0,75×" : root.rate == 1.25 ? "1,25×" : root.rate == 1.5 ? "1,5×" : root.rate == 2.0 ? "2×" : "1×";
-            accessible-label: "Vitesse de lecture : " + self.text + " (changer)";
-            clicked => { root.cycle-rate(); }
-        }
-        Button { text: "⛶"; accessible-label: "Plein écran"; clicked => { root.fullscreen(); } }
-        Button { text: "×"; accessible-label: "Masquer le mini lecteur"; clicked => { root.close(); } }
-    }
-}
-
-// Option des réglages : libellé à gauche, interrupteur de verre à droite,
-// dans une carte translucide. Même rôle accessible que le Switch standard.
-component OptionSwitch inherits Rectangle {
-    in property <string> label;
-    in-out property <bool> checked: false;
-    in property <bool> enabled: true;
-    in property <bool> highlighted: false;
-    in property <bool> focus-requested: false;
-    changed focus-requested => { if root.focus-requested { keys.focus(); } }
-    height: 54px;
-    border-radius: 18px;
-    border-width: root.highlighted ? 2px : 1px;
-    border-color: root.highlighted || keys.has-focus ? Design.accent : Design.foreground.with-alpha(12%);
-    background: root.highlighted ? Design.accent.with-alpha(22%) : touch.has-hover || keys.has-focus ? Design.hover.with-alpha(85%) : Design.foreground.with-alpha(5%);
-    animate background { duration: Design.lightweight ? 0ms : 150ms; }
-    opacity: root.enabled ? 1 : 0.45;
-    accessible-role: switch;
-    accessible-label: root.label;
-    accessible-checked <=> root.checked;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { root.toggle(); }
-    forward-focus: keys;
-    function toggle() {
-        if (root.enabled) {
-            root.checked = !root.checked;
-        }
-    }
-    Text {
-        x: 16px; width: parent.width - 84px; height: parent.height;
-        text: root.label; color: Design.foreground; font-size: 13px;
-        vertical-alignment: center; wrap: word-wrap;
-        accessible-role: none;
-    }
-    Rectangle {
-        x: parent.width - 60px; y: (parent.height - 26px) / 2;
-        width: 46px; height: 26px; border-radius: 13px;
-        border-width: 1px; border-color: Design.foreground.with-alpha(root.checked ? 0% : 18%);
-        background: root.checked ? Design.accent : Design.foreground.with-alpha(16%);
-        animate background { duration: Design.lightweight ? 0ms : 150ms; }
-        Rectangle {
-            y: (parent.height - self.height) / 2;
-            x: root.checked ? parent.width - self.width - 3px : 3px;
-            width: 20px; height: 20px; border-radius: 10px;
-            background: root.checked ? Design.surface : Design.foreground;
-            animate x { duration: Design.lightweight ? 0ms : 150ms; easing: ease-out; }
-        }
-    }
-    keys := FocusScope {
-        enabled: root.enabled;
-        key-pressed(event) => {
-            if (event.text == "\n" || event.text == " ") { root.toggle(); return accept; }
-            return reject;
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled; mouse-cursor: pointer;
-        clicked => { keys.focus(); root.toggle(); }
-    }
 }
 
 export component BrowserWindow inherits Window {
@@ -331,7 +293,81 @@ export component BrowserWindow inherits Window {
     in-out property <bool> dark: true;
     out property <bool> address-focused: root.active-tab == 3 ? settings-search-input.has-focus : address-input.has-focus;
     in property <bool> toolbar-visible: true;
-    out property <length> toolbar-height: root.toolbar-visible ? 76px : 0px;
+    in property <length> ext-toolbar-height: 76px;
+    in property <length> ext-toolbar-gap: 10px;
+    in property <bool> ext-nav-visible: true;
+    in property <length> ext-nav-width: 182px;
+    in property <length> ext-nav-radius: 22px;
+    in property <bool> ext-views-visible: true;
+    in property <length> ext-views-width: 184px;
+    in property <length> ext-views-radius: 22px;
+    in property <bool> ext-loading-visible: true;
+    in property <bool> ext-loading-has-color: false;
+    in property <color> ext-loading-color: #8dffb5;
+    in property <[ToolbarButtonRow]> toolbar-nav-buttons;
+    in property <[ToolbarButtonRow]> toolbar-view-buttons;
+    in property <bool> ext-star-visible: true;
+    in property <length> ext-star-size: 30px;
+    in property <bool> ext-star-has-color: false;
+    in property <color> ext-star-color: #e8bc54;
+    in property <bool> ext-star-has-icon: false;
+    in property <image> ext-star-icon;
+    in property <bool> ext-home-greeting-visible: true;
+    in property <string> ext-home-greeting-text: "";
+    in property <bool> ext-home-shortcuts-visible: true;
+    in property <bool> ext-home-recent-visible: true;
+    in property <length> ext-home-tile-radius: 22px;
+    in property <length> ext-home-tile-size: 64px;
+    in property <length> ext-home-recent-radius: 20px;
+    in property <bool> ext-tabs-panel-visible: true;
+    in property <length> ext-tabs-width: 252px;
+    in property <bool> ext-tabs-header-visible: true;
+    in property <bool> ext-tabs-list-visible: true;
+    in property <bool> ext-tabs-add-visible: true;
+    in property <bool> ext-tabs-groups-visible: true;
+    in property <length> ext-tabs-row-height: 38px;
+    in property <length> ext-tabs-row-radius: 14px;
+    in property <bool> ext-history-title-visible: true;
+    in property <string> ext-history-title-text: "";
+    in property <bool> ext-history-filter-visible: true;
+    in property <bool> ext-history-list-visible: true;
+    in property <bool> ext-history-clear-visible: true;
+    in property <length> ext-history-row-height: 90px;
+    in property <length> ext-history-row-radius: 20px;
+    in property <bool> ext-downloads-title-visible: true;
+    in property <string> ext-downloads-title-text: "";
+    in property <bool> ext-downloads-directory-visible: true;
+    in property <bool> ext-downloads-list-visible: true;
+    in property <bool> ext-downloads-progress-visible: true;
+    in property <length> ext-downloads-row-height: 122px;
+    in property <length> ext-downloads-row-radius: 20px;
+    in property <[bool]> ext-settings-section-visible: [true, true, true, true, true, true, true, true, true];
+    in property <[bool]> ext-settings-option-visible: [true, true, true, true, true, true, true, true, true, true];
+    in property <[UiNode]> toolbar-extra-nodes;
+    in property <[UiNode]> home-extra-nodes;
+    in property <[UiNode]> tabs-extra-nodes;
+    in property <[UiNode]> history-extra-nodes;
+    in property <[UiNode]> downloads-extra-nodes;
+    in property <[UiNode]> settings-extra-nodes;
+    in property <[ExtensionRow]> extension-rows;
+    in property <bool> extension-consent-visible: false;
+    in property <string> extension-consent-name: "";
+    in property <[ExtensionConsentRow]> extension-consent-rows;
+    in property <string> extension-logs: "";
+    in property <string> extension-status: "";
+    in property <bool> extension-safe-mode: false;
+    callback extension-toggle(string, bool);
+    callback extension-accept-consent;
+    callback extension-cancel-consent;
+    callback extension-move(string, int);
+    callback extension-reload(string);
+    callback extension-open-folder;
+    callback extension-import-zip;
+    callback extension-import-folder;
+    callback extension-reset-defaults;
+    callback extension-clear-logs;
+    callback extension-command(string);
+    out property <length> toolbar-height: root.toolbar-visible ? root.ext-toolbar-height : 0px;
     callback search(string, int);
     callback address-edited(string);
     // Position du champ d'adresse, en pixels logiques : la barre de suggestions
@@ -350,12 +386,62 @@ export component BrowserWindow inherits Window {
     in property <int> browser-tab-count;
     in property <string> active-browser-tab-name;
     in property <string> tabs-status;
+    in property <int> edit-tab-group-id: -1;
+    in property <string> edit-tab-group-name: "";
+    in property <int> edit-tab-group-serial: 0;
+    // Dialogue de catégorie pleine fenêtre (maquette §3) : la WebView2 est
+    // masquée par Rust tant que ce dialogue est ouvert (category-dialog-changed).
+    out property <bool> category-dialog-open: false;
+    private property <string> category-dialog-name: "";
+    private property <int> category-dialog-group: -1;
+    callback category-dialog-changed(bool);
+    changed category-dialog-open => { root.category-dialog-changed(root.category-dialog-open); }
+    // Mise à jour automatique : vérifiée sur GitHub, téléchargée puis installée
+    // après fermeture de l'application. La WebView2 est masquée quand le
+    // dialogue est ouvert, comme pour le dialogue de catégorie.
+    in-out property <bool> update-dialog-open: false;
+    in property <string> update-version: "";
+    in property <string> update-current-version: "";
+    in property <string> update-status: "";
+    // 0 repos, 1 vérification, 2 nouvelle version disponible, 3 téléchargement,
+    // 4 installation/redémarrage, 5 erreur.
+    in property <int> update-phase: 0;
+    in property <bool> update-ready: false;
+    in property <bool> update-retry-download: false;
+    in property <float> update-progress: 0.0;
+    in property <string> update-progress-label: "";
+    private property <int> update-focus-seq: 0;
+    private property <int> update-focus-applied: 0;
+    callback update-check;
+    callback update-download;
+    callback update-install;
+    callback update-cancel;
+    callback update-dismiss;
+    callback update-dialog-changed(bool);
+    changed update-dialog-open => {
+        root.update-dialog-changed(root.update-dialog-open);
+        if root.update-dialog-open { root.update-focus-seq = root.update-focus-seq + 1; }
+    }
+    changed update-phase => {
+        if root.update-dialog-open && (root.update-phase == 1 || root.update-phase == 2 || root.update-phase == 3 || root.update-phase == 4 || root.update-phase == 5) {
+            root.update-focus-seq = root.update-focus-seq + 1;
+        }
+    }
+    changed edit-tab-group-serial => {
+        if root.edit-tab-group-id >= 0 {
+            root.category-dialog-group = root.edit-tab-group-id;
+            root.category-dialog-name = root.edit-tab-group-name;
+            root.category-dialog-open = true;
+        }
+    }
     in-out property <bool> tabs-visible: true;
-    out property <length> sidebar-width: root.active-tab == 0 && root.tabs-visible && root.toolbar-visible ? 248px : 0px;
+    out property <length> sidebar-width: root.active-tab == 0 && root.tabs-visible && root.toolbar-visible && root.ext-tabs-panel-visible ? root.ext-tabs-width : 0px;
     callback new-browser-tab;
     callback add-browser-tab(string);
     callback hover-browser-tab(int, length);
     callback leave-browser-tab(int, length, length, length, length);
+    callback hover-browser-category(int, string, length, length, length, length);
+    callback leave-browser-category(int, length, length, length, length);
     callback activate-browser-tab(int);
     callback close-browser-tab(int);
     callback toggle-tab-group(int);
@@ -378,7 +464,10 @@ export component BrowserWindow inherits Window {
     in property <string> download-status;
     in-out property <string> download-directory;
     in property <string> download-directory-status;
+    in-out property <bool> download-direct: true;
     callback downloads-changed;
+    callback download-direct-changed;
+    changed download-direct => { root.download-direct-changed(); }
     in-out property <bool> adblock-enabled: true;
     in-out property <bool> adblock-aggressive: false;
     in property <int> adblock-blocked-count;
@@ -452,6 +541,7 @@ export component BrowserWindow inherits Window {
     changed ai-status => { root.ai-view-changed(); }
     changed ai-busy => { root.ai-view-changed(); }
     in property <[SiteRow]> shortcuts;
+    in property <[int]> shortcut-page-indices;
     in property <[SiteRow]> recent-sites;
     in property <string> greeting;
     in property <string> shortcut-status;
@@ -486,27 +576,26 @@ export component BrowserWindow inherits Window {
     changed settings-query => { root.settings-search-changed(root.settings-query); }
     private property <string> settings-highlight: "";
     private property <string> settings-pending-focus: "";
+    private property <bool> adblock-rules-open: false;
+    private property <bool> adblock-lists-open: false;
+    private property <bool> credential-form-open: false;
+    private property <bool> ext-import-menu-open: false;
+    private property <string> ext-open-id: "";
+    changed settings-pending-focus => {
+        if root.settings-pending-focus == "coffre-site" || root.settings-pending-focus == "coffre-identifiant" || root.settings-pending-focus == "coffre-motdepasse" {
+            root.credential-form-open = true;
+        }
+        if root.settings-pending-focus == "bloqueur-listes" || root.settings-pending-focus == "bloqueur-liste-maj" {
+            root.adblock-lists-open = true;
+        }
+        if root.settings-pending-focus == "extensions-importer" {
+            root.ext-import-menu-open = true;
+        }
+    }
     in property <bool> current-site-saved;
     in property <bool> markdown-page;
     in property <bool> markdown-rendered;
     callback toggle-markdown;
-    in property <bool> media-visible: false;
-    in property <bool> media-playing: false;
-    in property <bool> media-muted: false;
-    in-out property <float> media-volume: 1.0;
-    in property <float> media-rate: 1.0;
-    in-out property <float> media-progress: 0.0;
-    in property <string> media-current-label: "0:00";
-    in property <string> media-duration-label: "0:00";
-    in property <string> media-title: "";
-    callback media-toggle;
-    callback media-seek(float);
-    callback media-set-volume(float);
-    callback media-toggle-mute;
-    callback media-cycle-rate;
-    callback media-fullscreen;
-    callback media-close;
-    out property <length> media-bar-height: root.active-tab == 0 && root.media-visible && !root.is-home ? 64px : 0px;
     callback save-preferences;
     callback save-current-site;
     callback delete-shortcut(string);
@@ -534,6 +623,7 @@ export component BrowserWindow inherits Window {
     }
     public function focus-ai-settings() { root.settings-section = 6; root.select-tab(3); }
     public function focus-credential-settings() { root.clear-credential-editor(); root.settings-section = 7; root.select-tab(3); }
+    public function focus-extensions-settings() { root.settings-section = 8; root.select-tab(3); }
     // Recherche des reglages : bascule la section, surligne la cible puis
     // lui donne le focus (defere d'une frame pour les elements conditionnels).
     public function go-to-setting(section: int, target: string) {
@@ -543,7 +633,12 @@ export component BrowserWindow inherits Window {
         root.settings-query = "";
     }
     public function clear-credential-editor() { root.credential-origin = ""; root.credential-username = ""; root.credential-password = ""; root.credential-edit-id = 0; root.confirm-credential-save = false; root.confirm-credential-delete = 0; }
-    changed settings-section => { root.clear-credential-editor(); }
+    changed settings-section => {
+        root.clear-credential-editor();
+        root.credential-form-open = false;
+        root.ext-import-menu-open = false;
+        root.ext-open-id = "";
+    }
     public function dismiss-address() { dismissed-focus.focus(); }
     dismissed-focus := FocusScope { width: 0px; height: 0px; }
     settings-focus-timer := Timer {
@@ -564,8 +659,6 @@ export component BrowserWindow inherits Window {
     in-out property <string> find-shortcut-key: "F";
     in-out property <bool> ctrl-navigation: true;
     in-out property <bool> alt-navigation: true;
-    callback find-page(string, bool);
-    callback find-result(bool);
 
     AmbientBackground { }
     toolbar := Rectangle {
@@ -574,47 +667,77 @@ export component BrowserWindow inherits Window {
         y: 0px;
         width: root.width;
         height: root.toolbar-height;
+        // Slot d'insertion rendu derrière les capsules protégées (barre d'adresse,
+        // navigation, vues) : les nœuds ajoutés ne peuvent jamais les recouvrir.
+        UiNodeSlot {
+            x: 0px; y: 0px;
+            width: parent.width; height: parent.height;
+            nodes: root.toolbar-extra-nodes;
+            activate(command) => { root.extension-command(command); }
+        }
         HorizontalLayout {
             x: 16px;
-            y: 16px;
+            y: max(4px, min(12px, (root.toolbar-height - 44px) / 2));
             height: 44px;
             width: parent.width - 32px;
-            spacing: 10px;
-            // Capsule de navigation : le bouton du panneau reste toujours à côté
-            // de la flèche Retour pour plier/déplier la barre d'onglets.
-            Glass {
-                width: 182px;
-                border-radius: 22px;
+            spacing: root.ext-toolbar-gap;
+            if root.active-tab == 3: SettingsPill {
+                text: "← Retour";
+                accessible-label: "Retour au navigateur";
+                width: 104px;
+                pill-height: 44px;
+                clicked => { root.select-tab(0); }
+            }
+            // Capsule de navigation : boutons fournis par la scène résolue (défaut
+            // identique à l'interface d'origine, les extensions ne font que
+            // modifier visibilité, ordre, taille, icône et couleur).
+            if root.ext-nav-visible && root.active-tab != 3: Glass {
+                width: root.ext-nav-width;
+                border-radius: root.ext-nav-radius;
+                clip: true;
                 HorizontalLayout {
                     padding: 7px;
                     spacing: 4px;
-            NavButton {
-                icon: @image-url("icons/panel.svg");
-                label: (root.active-tab == 0 ? (root.tabs-visible ? "Masquer les onglets (" : "Afficher les onglets (") : "Onglets (") + root.browser-tab-count + ")";
-                foreground: root.foreground;
+            for button in root.toolbar-nav-buttons: NavButton {
+                visible: button.visible;
+                button-size: button.size;
+                icon: button.has-icon ? button.custom-icon : button.kind == 0 ? @image-url("icons/panel.svg") : button.kind == 1 ? @image-url("icons/back.svg") : button.kind == 2 ? @image-url("icons/forward.svg") : button.kind == 3 ? @image-url("icons/reload.svg") : @image-url("icons/home.svg");
+                label: button.kind == 0 ? ((root.active-tab == 0 ? (root.tabs-visible ? "Masquer les onglets (" : "Afficher les onglets (") : "Onglets (") + root.browser-tab-count + ")") : button.kind == 1 ? "Retour (Alt+←)" : button.kind == 2 ? "Avancer (Alt+→)" : button.kind == 3 ? "Actualiser (F5)" : "Accueil (Alt+Début)";
+                enabled: button.kind == 1 ? root.can-go-back : button.kind == 2 ? root.can-go-forward : true;
+                foreground: button.has-color ? button.color : root.foreground;
                 hover-background: root.hover;
                 accent: root.accent;
                 clicked => {
-                    if root.active-tab != 0 {
-                        root.tabs-visible = true;
-                        root.select-tab(0);
-                    } else {
-                        root.tabs-visible = !root.tabs-visible;
+                    if button.kind == 0 {
+                        if root.active-tab != 0 {
+                            root.tabs-visible = true;
+                            root.select-tab(0);
+                        } else {
+                            root.tabs-visible = !root.tabs-visible;
+                        }
+                    } else if button.kind == 1 {
+                        root.action(0);
+                    } else if button.kind == 2 {
+                        root.action(1);
+                    } else if button.kind == 3 {
+                        root.action(2);
+                    } else if button.kind == 4 {
+                        root.action(3);
                     }
                 }
             }
-            NavButton { icon: @image-url("icons/back.svg"); label: "Retour (Alt+←)"; enabled: root.can-go-back; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(0); } }
-            NavButton { icon: @image-url("icons/forward.svg"); label: "Avancer (Alt+→)"; enabled: root.can-go-forward; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(1); } }
-            NavButton { icon: @image-url("icons/reload.svg"); label: "Actualiser (F5)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(2); } }
-            NavButton { icon: @image-url("icons/home.svg"); label: "Accueil (Alt+Début)"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.action(3); } }
                 }
             }
             address-field := Glass {
                 horizontal-stretch: 1;
                 min-width: 120px;
                 border-radius: 22px;
-                border-color: root.address-focused ? root.accent : Design.foreground.with-alpha(10%);
-                background: root.address-focused ? root.hover : root.field;
+                border-color: root.address-focused ? root.accent : Design.foreground.with-alpha(13%);
+                animate border-color, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+                // Même verre liquide que les autres capsules ; le focus teinte
+                // légèrement avec l'accent du thème au lieu d'un fond opaque.
+                background: root.address-focused ? root.accent.with-alpha(Design.dark ? 16% : 10%) : Design.lightweight ? Design.panel :
+                    @linear-gradient(145deg, Design.foreground.with-alpha(9%) 0%, Design.foreground.with-alpha(3%) 100%);
                 // Derrière le champ : les marges et l'icône activent aussi la saisie,
                 // sans intercepter les clics ou la sélection dans le texte.
                 TouchArea {
@@ -629,7 +752,8 @@ export component BrowserWindow inherits Window {
                     border-radius: 14px;
                     border-width: 1px;
                     border-color: engine-focus.has-focus ? root.accent : root.border;
-                    background: engine-touch.has-hover ? root.hover : root.field;
+                    animate border-color, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+                    background: engine-touch.pressed ? root.accent.with-alpha(35%) : engine-touch.has-hover ? root.hover : Design.foreground.with-alpha(Design.lightweight ? 6% : 9%);
                     accessible-role: button;
                     accessible-label: "Moteur de recherche : " + (root.engine-index == 1 ? "Bing" : "Google") + " (changer)";
                     accessible-action-default => { engine-touch.clicked(); }
@@ -657,7 +781,7 @@ export component BrowserWindow inherits Window {
                     x: root.active-tab == 3 ? 12px : 39px;
                     width: parent.width - (root.active-tab == 3 ? 24px : root.has-error ? 252px : 88px);
                     height: parent.height;
-                    text: root.active-tab == 3 ? "Rechercher un paramètre…" : "Rechercher ou saisir une adresse…";
+                    text: root.active-tab == 3 ? "Rechercher un réglage" : "Rechercher ou saisir une adresse…";
                     color: root.muted;
                     vertical-alignment: center;
                     overflow: elide;
@@ -711,42 +835,59 @@ export component BrowserWindow inherits Window {
                     }
                 }
                 if root.has-error && root.active-tab != 3: Text { x: parent.width - 208px; y: 13px; width: 160px; height: 18px; text: root.status; color: #f09090; overflow: elide; vertical-alignment: center; accessible-role: none; }
-                if root.active-tab != 3: NavButton {
+                if root.active-tab != 3 && root.ext-star-visible: NavButton {
                     x: parent.width - 38px;
                     y: 7px;
-                    icon: @image-url("icons/star.svg");
+                    button-size: root.ext-star-size;
+                    icon: root.ext-star-has-icon ? root.ext-star-icon : @image-url("icons/star.svg");
                     label: root.current-site-saved ? "Site sauvegardé" : "Sauvegarder ce site";
                     enabled: !root.is-home;
-                    foreground: root.current-site-saved ? #e8bc54 : root.muted;
+                    foreground: root.ext-star-has-color ? root.ext-star-color : root.current-site-saved ? #e8bc54 : root.muted;
                     hover-background: root.hover;
                     accent: root.accent;
                     clicked => { root.save-current-site(); }
                 }
             }
-            Glass {
-                width: root.markdown-page ? 250px : 216px;
-                border-radius: 22px;
+            if root.ext-views-visible && root.active-tab != 3: Glass {
+                width: root.markdown-page ? root.ext-views-width + 34px : root.ext-views-width;
+                border-radius: root.ext-views-radius;
+                clip: true;
                 HorizontalLayout {
                     padding: 7px;
                     spacing: 4px;
-            if root.markdown-page: NavButton {
-                icon: @image-url("icons/markdown.svg");
-                label: root.markdown-rendered ? "Afficher le code Markdown brut" : "Interpréter ce fichier Markdown";
-                foreground: root.markdown-rendered ? root.accent : root.foreground;
+            for button in root.toolbar-view-buttons: Rectangle {
+                width: button.visible && (button.kind != 10 || root.markdown-page) ? button.size : 0px;
+                horizontal-stretch: 0;
+                if button.visible && (button.kind != 10 || root.markdown-page): NavButton {
+                button-size: button.size;
+                icon: button.has-icon ? button.custom-icon : button.kind == 10 ? @image-url("icons/markdown.svg") : button.kind == 11 ? @image-url("icons/key.svg") : button.kind == 12 ? @image-url("icons/globe.svg") : button.kind == 13 ? @image-url("icons/history.svg") : button.kind == 14 ? @image-url("icons/download.svg") : @image-url("icons/settings.svg");
+                label: button.kind == 10 ? (root.markdown-rendered ? "Afficher le code Markdown brut" : "Interpréter ce fichier Markdown") : button.kind == 11 ? "Identifiants de ce site" : button.kind == 12 ? "Navigateur" : button.kind == 13 ? "Historique" : button.kind == 14 ? "Téléchargements" + (root.active-downloads > 0 ? " (" + root.active-downloads + ")" : "") : "Settings";
+                enabled: button.kind == 11 ? root.vault-available && root.can-use-credentials : true;
+                selected: button.kind == 12 ? root.active-tab == 0 : button.kind == 13 ? root.active-tab == 1 : button.kind == 14 ? root.active-tab == 4 : button.kind == 15 ? root.active-tab == 3 : false;
+                badge: button.kind == 14 && root.active-downloads > 0;
+                foreground: button.has-color ? button.color : (button.kind == 10 && root.markdown-rendered) || (button.kind == 11 && root.has-saved-credentials) ? root.accent : button.kind == 11 ? root.muted : root.foreground;
                 hover-background: root.hover;
                 accent: root.accent;
-                clicked => { root.toggle-markdown(); }
+                clicked => {
+                    if button.kind == 10 { root.toggle-markdown(); }
+                    else if button.kind == 11 { root.show-credentials(); }
+                    else if button.kind == 12 { root.select-tab(0); }
+                    else if button.kind == 13 { root.select-tab(1); }
+                    else if button.kind == 14 { root.select-tab(4); }
+                    else if button.kind == 15 { root.select-tab(3); }
+                }
+                }
             }
-            NavButton { icon: @image-url("icons/key.svg"); label: "Identifiants de ce site"; enabled: root.vault-available && root.can-use-credentials; foreground: root.has-saved-credentials ? root.accent : root.muted; hover-background: root.hover; accent: root.accent; clicked => { root.show-credentials(); } }
-            NavButton { icon: @image-url("icons/globe.svg"); label: "Navigateur"; selected: root.active-tab == 0; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(0); } }
-            NavButton { icon: @image-url("icons/history.svg"); label: "Historique"; selected: root.active-tab == 1; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(1); } }
-            NavButton { icon: @image-url("icons/mail.svg"); label: "Email"; selected: root.active-tab == 5; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(5); } }
-            NavButton { icon: @image-url("icons/download.svg"); label: "Téléchargements" + (root.active-downloads > 0 ? " (" + root.active-downloads + ")" : ""); selected: root.active-tab == 4; badge: root.active-downloads > 0; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(4); } }
-            NavButton { icon: @image-url("icons/settings.svg"); label: "Settings"; selected: root.active-tab == 3; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.select-tab(3); } }
                 }
             }
         }
-        if root.loading: Rectangle {
+        if root.loading && root.ext-loading-visible && root.ext-loading-has-color: Rectangle {
+            y: parent.height - 2px;
+            height: 2px;
+            width: parent.width;
+            background: root.ext-loading-color;
+        }
+        if root.loading && root.ext-loading-visible && !root.ext-loading-has-color: Rectangle {
             y: parent.height - 2px;
             height: 2px;
             width: parent.width;
@@ -764,12 +905,24 @@ export component BrowserWindow inherits Window {
         status: root.tabs-status;
         surface: Design.panel; foreground: root.foreground; muted: root.muted;
         accent: root.accent; field: root.field; hover: root.hover; border: root.border;
-        toggle-panels => { root.tabs-visible = false; }
+        header-visible: root.ext-tabs-header-visible;
+        list-visible: root.ext-tabs-list-visible;
+        add-visible: root.ext-tabs-add-visible;
+        groups-visible: root.ext-tabs-groups-visible;
+        row-height: root.ext-tabs-row-height;
+        row-radius: root.ext-tabs-row-radius;
+        request-new-category => {
+            root.category-dialog-group = -1;
+            root.category-dialog-name = "";
+            root.category-dialog-open = true;
+        }
         new-tab => { root.new-browser-tab(); }
         add-tab(address) => { root.add-browser-tab(address); }
         activate-tab(id) => { root.activate-browser-tab(id); }
         hover-tab(id, y) => { root.hover-browser-tab(id, y); }
         leave-tab(id, x, y, w, h) => { root.leave-browser-tab(id, x, y, w, h); }
+        hover-category(id, title, x, y, w, h) => { root.hover-browser-category(id, title, x, y, w, h); }
+        leave-category(id, x, y, w, h) => { root.leave-browser-category(id, x, y, w, h); }
         close-tab(id) => { root.close-browser-tab(id); }
         toggle-group(id) => { root.toggle-tab-group(id); }
         save-group(id, name) => { root.save-tab-group(id, name); }
@@ -777,17 +930,38 @@ export component BrowserWindow inherits Window {
         move-to-group(id) => { root.move-tab-to-group(id); }
         drop-tab(data, group) => { root.drop-browser-tab(data, group); }
     }
+    if root.sidebar-width > 0px: UiNodeSlot {
+        x: 0px; y: root.toolbar-height;
+        width: root.sidebar-width; height: root.height - root.toolbar-height;
+        nodes: root.tabs-extra-nodes;
+        activate(command) => { root.extension-command(command); }
+    }
     // WebView2 est masquée lorsque l'un des panneaux Slint est ouvert.
     if root.active-tab == 0 && root.is-home: HomePanel {
         x: root.sidebar-width;
         y: root.toolbar-height;
         height: root.height - root.toolbar-height;
         width: root.width - root.sidebar-width;
-        greeting: root.greeting; recent: root.recent-sites; shortcuts: root.shortcuts;
+        greeting: root.greeting; recent: root.recent-sites; shortcuts: root.shortcuts; page-indices: root.shortcut-page-indices;
         history-enabled: root.history-enabled; shortcut-status: root.shortcut-status;
+        greeting-visible: root.ext-home-greeting-visible;
+        greeting-text: root.ext-home-greeting-text;
+        shortcuts-visible: root.ext-home-shortcuts-visible;
+        recent-visible: root.ext-home-recent-visible;
+        tile-radius: root.ext-home-tile-radius;
+        tile-size: root.ext-home-tile-size;
+        recent-radius: root.ext-home-recent-radius;
         open-url(url) => { root.open-history(url); }
         delete-shortcut(url) => { root.delete-shortcut(url); }
         add-shortcut(name, url) => { return root.add-shortcut(name, url); }
+    }
+    if root.active-tab == 0 && root.is-home: UiNodeSlot {
+        x: root.sidebar-width;
+        y: root.toolbar-height;
+        height: root.height - root.toolbar-height;
+        width: root.width - root.sidebar-width;
+        nodes: root.home-extra-nodes;
+        activate(command) => { root.extension-command(command); }
     }
     if root.active-tab == 1: Rectangle {
         y: root.toolbar-height;
@@ -799,11 +973,11 @@ export component BrowserWindow inherits Window {
             padding-left: max(16px, (root.width - 760px) / 2);
             padding-right: max(16px, (root.width - 760px) / 2);
             spacing: 14px;
-            Text { text: "Historique de navigation"; color: root.foreground; font-size: 34px; font-weight: 200; horizontal-alignment: center; }
-            HorizontalLayout {
+            if root.ext-history-title-visible: Text { text: root.ext-history-title-text != "" ? root.ext-history-title-text : "Historique de navigation"; color: root.foreground; font-size: 34px; font-weight: 200; horizontal-alignment: center; }
+            if root.ext-history-filter-visible || root.ext-history-clear-visible: HorizontalLayout {
                 spacing: 12px;
-                LineEdit { text <=> root.history-filter; placeholder-text: "Filtrer par titre ou adresse…"; accessible-label: "Filtrer l'historique"; }
-                Button { text: "Effacer l'historique"; clicked => { root.confirm-clear = true; } }
+                if root.ext-history-filter-visible: LineEdit { text <=> root.history-filter; placeholder-text: "Filtrer par titre ou adresse…"; accessible-label: "Filtrer l'historique"; }
+                if root.ext-history-clear-visible: Button { text: "Effacer l'historique"; clicked => { root.confirm-clear = true; } }
             }
             Rectangle {
                 visible: root.confirm-clear;
@@ -818,14 +992,14 @@ export component BrowserWindow inherits Window {
                 }
             }
             Text { text: root.history-status; color: root.muted; wrap: word-wrap; }
-            if root.history-rows.length == 0: Text { text: root.history-filter == "" ? "Aucune page visitée pour le moment." : "Aucun résultat pour ce filtre."; color: root.muted; }
-            ListView {
+            if root.ext-history-list-visible && root.history-rows.length == 0: Text { text: root.history-filter == "" ? "Aucune page visitée pour le moment." : "Aucun résultat pour ce filtre."; color: root.muted; }
+            if root.ext-history-list-visible: ListView {
                 viewport-width: self.visible-width;
                     for entry in root.history-rows: Rectangle {
-                        height: 90px;
+                        height: root.ext-history-row-height;
                         Glass {
-                        height: 78px;
-                        border-radius: 20px;
+                        height: max(40px, root.ext-history-row-height - 12px);
+                        border-radius: root.ext-history-row-radius;
                         HorizontalLayout {
                             padding: 12px;
                             spacing: 12px;
@@ -842,6 +1016,12 @@ export component BrowserWindow inherits Window {
                     }
             }
         }
+        UiNodeSlot {
+            visible: !root.confirm-clear;
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            nodes: root.history-extra-nodes;
+            activate(command) => { root.extension-command(command); }
+        }
     }
     if root.active-tab == 4: Rectangle {
         y: root.toolbar-height;
@@ -853,29 +1033,48 @@ export component BrowserWindow inherits Window {
             padding-left: max(16px, (root.width - 760px) / 2);
             padding-right: max(16px, (root.width - 760px) / 2);
             spacing: 14px;
-            Text { text: "Téléchargements"; color: root.foreground; font-size: 34px; font-weight: 200; horizontal-alignment: center; }
-            Text { text: "Dossier de destination"; color: root.foreground; font-weight: 600; }
-            HorizontalLayout {
+            if root.ext-downloads-title-visible: Text { text: root.ext-downloads-title-text != "" ? root.ext-downloads-title-text : "Téléchargements"; color: root.foreground; font-size: 34px; font-weight: 200; horizontal-alignment: center; }
+            if root.ext-downloads-directory-visible: Glass {
+                height: 64px;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: "Télécharger directement dans le dossier de destination"; color: root.foreground; font-weight: 600; overflow: elide; }
+                        Text { text: root.download-direct ? "Les fichiers sont enregistrés sans confirmation." : "L'emplacement est demandé à chaque téléchargement."; color: root.muted; font-size: 11px; overflow: elide; }
+                    }
+                    SettingsSwitch {
+                        label: "Télécharger directement dans le dossier de destination";
+                        checked: root.download-direct;
+                        toggled(v) => { root.download-direct = v; }
+                    }
+                }
+            }
+            if root.ext-downloads-directory-visible: Text { text: "Dossier de destination"; color: root.foreground; font-weight: 600; }
+            if root.ext-downloads-directory-visible: HorizontalLayout {
                 spacing: 10px;
                 LineEdit { text <=> root.download-directory; accessible-label: "Dossier des téléchargements"; placeholder-text: "Chemin du dossier…"; }
                 Button { text: "Parcourir…"; clicked => { root.choose-download-directory(); } }
             }
-            HorizontalLayout {
+            if root.ext-downloads-directory-visible: HorizontalLayout {
                 spacing: 10px;
                 Button { text: "Enregistrer le dossier"; clicked => { root.save-download-directory(); } }
                 Rectangle { horizontal-stretch: 1; }
                 NavButton { icon: @image-url("icons/folder.svg"); label: "Ouvrir le dossier"; foreground: root.foreground; hover-background: root.hover; accent: root.accent; clicked => { root.open-download-directory(); } }
             }
-            if root.download-directory-status != "": Text { text: root.download-directory-status; color: root.accent; wrap: word-wrap; }
+            if root.ext-downloads-directory-visible && root.download-directory-status != "": Text { text: root.download-directory-status; color: root.accent; wrap: word-wrap; }
             Text { text: root.download-status; color: root.muted; wrap: word-wrap; }
-            if root.download-rows.length == 0: Text { text: "Aucun téléchargement pour cette session."; color: root.muted; }
-            ListView {
+            if root.ext-downloads-list-visible && root.download-rows.length == 0: Text { text: "Aucun téléchargement pour cette session."; color: root.muted; }
+            if root.ext-downloads-list-visible: ListView {
                 viewport-width: self.visible-width;
                     for entry in root.download-rows: Rectangle {
-                        height: 122px;
+                        height: root.ext-downloads-row-height;
                         Glass {
-                        height: 110px;
-                        border-radius: 20px;
+                        height: max(48px, root.ext-downloads-row-height - 12px);
+                        border-radius: root.ext-downloads-row-radius;
                         HorizontalLayout {
                             padding: 14px;
                             spacing: 12px;
@@ -885,7 +1084,7 @@ export component BrowserWindow inherits Window {
                                 Text { text: entry.name; color: root.foreground; font-weight: 600; overflow: elide; }
                                 Text { text: entry.path; color: root.muted; font-size: 11px; overflow: elide; }
                                 Text { text: entry.details; accessible-label: entry.name + " : " + entry.details; color: entry.failed ? #f09090 : root.accent; overflow: elide; }
-                                Rectangle {
+                                if root.ext-downloads-progress-visible: Rectangle {
                                     height: 4px;
                                     border-radius: 2px;
                                     background: Design.foreground.with-alpha(12%);
@@ -898,315 +1097,961 @@ export component BrowserWindow inherits Window {
                     }
             }
         }
-    }
-    if root.active-tab == 0 && root.media-visible && !root.is-home: MediaPlayerBar {
-        x: root.sidebar-width + 8px;
-        y: root.height - root.media-bar-height;
-        width: root.width - root.sidebar-width - 16px;
-        visible-state: root.media-visible;
-        playing: root.media-playing;
-        muted: root.media-muted;
-        volume <=> root.media-volume;
-        rate: root.media-rate;
-        progress <=> root.media-progress;
-        current-label: root.media-current-label;
-        duration-label: root.media-duration-label;
-        media-title: root.media-title;
-        toggle => { root.media-toggle(); }
-        seek(value) => { root.media-seek(value); }
-        set-volume(value) => { root.media-set-volume(value); }
-        toggle-mute => { root.media-toggle-mute(); }
-        cycle-rate => { root.media-cycle-rate(); }
-        fullscreen => { root.media-fullscreen(); }
-        close => { root.media-close(); }
-    }
-    if root.active-tab == 5: EmailPanel {
-        y: root.toolbar-height;
-        width: root.width;
-        height: root.height - root.toolbar-height;
+        UiNodeSlot {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            nodes: root.downloads-extra-nodes;
+            activate(command) => { root.extension-command(command); }
+        }
     }
     if root.active-tab == 3: Rectangle {
         y: root.toolbar-height;
         height: root.height - root.toolbar-height;
         width: root.width;
         background: transparent;
-        VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
-            HorizontalLayout {
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 10px;
+            padding-bottom: 16px;
+            spacing: 24px;
+            if root.settings-rail-visible: Glass {
+                width: 204px;
                 vertical-stretch: 1;
-                spacing: 16px;
-                if root.settings-rail-visible: Glass {
-                    width: 204px;
-                    border-radius: 24px;
-                    VerticalLayout {
-                        padding: 14px;
-                        spacing: 8px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { text: "Réglages"; color: root.foreground; font-size: 22px; font-weight: 200; horizontal-stretch: 1; vertical-alignment: center; }
-                            Button { width: 28px; text: "«"; accessible-label: "Masquer la navigation des réglages"; clicked => { root.settings-rail-visible = false; } }
-                        }
-                        Button { text: "Général"; horizontal-stretch: 1; primary: root.settings-section == 0; clicked => { root.settings-section = 0; } }
-                        Button { text: "Bloqueur"; horizontal-stretch: 1; primary: root.settings-section == 1; clicked => { root.settings-section = 1; } }
-                        Button { text: "Autorisations"; horizontal-stretch: 1; primary: root.settings-section == 2; clicked => { root.settings-section = 2; } }
-                        Button { text: "Apparence"; horizontal-stretch: 1; primary: root.settings-section == 3; clicked => { root.settings-section = 3; } }
-                        Button { text: "Raccourcis"; horizontal-stretch: 1; primary: root.settings-section == 4; clicked => { root.settings-section = 4; } }
-                        Button { text: "Vidéos"; horizontal-stretch: 1; primary: root.settings-section == 5; clicked => { root.settings-section = 5; } }
-                        Button { text: "Intégration IA"; horizontal-stretch: 1; primary: root.settings-section == 6; clicked => { root.settings-section = 6; } }
-                        Button { text: "Mots de passe"; horizontal-stretch: 1; primary: root.settings-section == 7; clicked => { root.clear-credential-editor(); root.settings-section = 7; } }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-                }
-                if !root.settings-rail-visible: Button { width: 44px; text: "»"; accessible-label: "Afficher la navigation des réglages"; clicked => { root.settings-rail-visible = true; } }
-                ScrollView {
-                    horizontal-stretch: 1;
-                    VerticalLayout {
-                        padding: 24px;
-                        spacing: 14px;
-                if root.settings-section == 0: Rectangle {
-                    height: root.settings-section == 0 ? general-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    general-settings := VerticalLayout {
-                    spacing: 14px;
-Text { text: "Historique de navigation"; color: root.foreground; font-size: 22px; }
-                    Text { text: root.history-enabled ? "Actif : les pages visitées sont enregistrées." : "En pause : aucune nouvelle page n'est enregistrée."; color: root.muted; wrap: word-wrap; }
-                    history-toggle-btn := Button { focus-requested: root.settings-pending-focus == "pause-historique"; text: root.history-enabled ? "Mettre l'historique en pause" : "Activer l'historique"; clicked => { root.toggle-history(); } }
-
-                    if root.history-control-status != "": Text { text: root.history-control-status; color: root.accent; wrap: word-wrap; }
-                    Text { text: "Barre de navigation sur les sites"; color: root.foreground; font-size: 22px; }
-                    opt-hide-sites := OptionSwitch { focus-requested: root.settings-pending-focus == "barre-sites"; label: "Masquer automatiquement la barre sur les sites"; highlighted: root.settings-highlight == "barre-sites"; checked <=> root.hide-on-sites; }
-                    opt-suggestions := OptionSwitch { focus-requested: root.settings-pending-focus == "suggestions-adresse"; label: "Afficher les suggestions sous la barre d'adresse"; highlighted: root.settings-highlight == "suggestions-adresse"; checked <=> root.address-suggestions; }
-                    opt-suspend := OptionSwitch { focus-requested: root.settings-pending-focus == "suspendre-pages"; label: "Suspendre les pages cachées après 10 secondes"; highlighted: root.settings-highlight == "suspendre-pages"; checked <=> root.suspend-hidden-pages; }
-                    opt-persistent := OptionSwitch { focus-requested: root.settings-pending-focus == "onglets-persistants"; label: "Onglets persistants (garder les pages en mémoire)"; highlighted: root.settings-highlight == "onglets-persistants"; checked <=> root.persistent-tabs; }
-                                        Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
-                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
-Text { text: "Navigateur"; color: root.foreground; font-size: 22px; }
-                    default-browser-btn := Button { focus-requested: root.settings-pending-focus == "navigateur-defaut"; text: "Définir SimulNavigator par défaut"; accessible-label: "Enregistrer SimulNavigator comme navigateur par défaut et ouvrir les paramètres Windows"; clicked => { root.set-default-browser(); } }
-                    if root.default-browser-status != "": Text { text: root.default-browser-status; color: root.accent; wrap: word-wrap; }                    }
-                }
-                if root.settings-section == 1: Rectangle {
-                    height: root.settings-section == 1 ? adblock-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    adblock-settings := VerticalLayout {
-                    spacing: 14px;
-Text { text: "Bloqueur de publicités"; color: root.foreground; font-size: 22px; }
-                    Text { text: root.adblock-enabled ? "Actif : publicités et traceurs tiers connus bloqués (EasyList, EasyPrivacy, Liste FR, filtres uBlock, Quick fixes et Unbreak). Le bouton ci-dessous agit immédiatement, sans « Enregistrer »." : "Désactivé : aucune requête n'est filtrée. Le bouton ci-dessous agit immédiatement, sans « Enregistrer »."; color: root.muted; wrap: word-wrap; }
-                    adblock-toggle-btn := Button { focus-requested: root.settings-pending-focus == "bloqueur"; text: root.adblock-enabled ? "Désactiver le bloqueur de publicités" : "Activer le bloqueur de publicités"; clicked => { root.toggle-adblock(); } }
-                    Text { text: root.adblock-aggressive ? "Mode renforcé activé : les publicités servies par le site lui-même sont aussi bloquées (risque de casser certains sites)." : "Mode renforcé désactivé : les publicités servies par le site lui-même ne sont pas bloquées en réseau."; color: root.muted; wrap: word-wrap; }
-                    adblock-aggressive-btn := Button { focus-requested: root.settings-pending-focus == "bloqueur-renforce"; text: root.adblock-aggressive ? "Désactiver le mode renforcé" : "Activer le mode renforcé"; clicked => { root.toggle-adblock-aggressive(); } }
-                    if root.adblock-status != "": Text { text: root.adblock-status; color: root.accent; wrap: word-wrap; }
-                    Text { text: root.adblock-blocked-count + " requête(s) bloquée(s) sur la page courante (compteur réseau, hors masquage d'éléments)."; color: root.muted; wrap: word-wrap; }
-                    adblock-site-btn := Button { focus-requested: root.settings-pending-focus == "bloqueur-site"; text: root.adblock-site-allowed ? "Réactiver le bloqueur pour le site actuel" : "Désactiver le bloqueur pour le site actuel"; clicked => { root.toggle-adblock-site(); } }
-                    element-picker-btn := Button { focus-requested: root.settings-pending-focus == "bloqueur-element"; text: "Masquer un élément de la page (cliquer pour choisir)"; clicked => { root.start-element-picker(); } }
-                    Text { text: "Règles personnalisées enregistrées : " + root.adblock-custom-rules-count + "."; color: root.muted; wrap: word-wrap; }
-                    Button { text: "Effacer mes règles personnalisées"; clicked => { root.clear-adblock-custom-rules(); } }
-                    Text { text: "Listes personnalisées (une adresse complète par ligne, https uniquement) :"; color: root.muted; wrap: word-wrap; }
-                    Rectangle {
-                        property <bool> focus-requested: root.settings-pending-focus == "bloqueur-listes";
-                        changed focus-requested => { if self.focus-requested { adblock-lists-edit.focus(); } }
-                        adblock-lists-edit := TextEdit { text <=> root.adblock-custom-lists; height: 72px; }
-                    }
-                    Button { text: "Enregistrer les listes personnalisées"; clicked => { root.save-adblock-custom-lists(); } }
-                    adblock-update-btn := Button { focus-requested: root.settings-pending-focus == "bloqueur-liste-maj"; text: "Mettre à jour les listes maintenant"; clicked => { root.refresh-adblock-lists(); } }
-                    Text { text: "Bloqueur intégré : supprime l'essentiel des publicités et traceurs tiers, avec les scriptlets uBlock (règles YouTube incluses). Certaines publicités servies par les sites eux-mêmes, intégrées aux vidéos ou contournant les listes peuvent rester ; YouTube modifie régulièrement ses défenses. Si un site ne fonctionne plus, désactivez le bloqueur avec le bouton ci-dessus, puis actualisez la page."; color: root.muted; wrap: word-wrap; }
-                                        }
-                }
-                if root.settings-section == 2: Rectangle {
-                    height: root.settings-section == 2 ? permissions-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    permissions-settings := VerticalLayout {
-                    spacing: 14px;
-Text { text: "Autorisations du navigateur"; color: root.foreground; font-size: 22px; }
-                    Text { text: "Activez les accès souhaités puis cliquez sur « Enregistrer ». Le bouton ci-dessous active immédiatement le micro et la caméra. Les sites demandant un accès activé sont alors autorisés. SimulNavigator étant une application de bureau classique, Windows ne la liste pas parmi les applications individuelles : activez « Laisser les applications de bureau accéder au microphone » (ou à la caméra) en bas de Confidentialité et sécurité → Microphone (ou Caméra)."; color: root.muted; wrap: word-wrap; }
-                    opt-micro := OptionSwitch { focus-requested: root.settings-pending-focus == "micro-switch"; label: "Autoriser le microphone"; highlighted: root.settings-highlight == "micro-switch"; checked <=> root.allow-microphone; }
-                    opt-camera := OptionSwitch { focus-requested: root.settings-pending-focus == "camera-switch"; label: "Autoriser la caméra"; highlighted: root.settings-highlight == "camera-switch"; checked <=> root.allow-camera; }
-                    opt-capture := OptionSwitch { focus-requested: root.settings-pending-focus == "capture-switch"; label: "Autoriser la capture d'écran"; highlighted: root.settings-highlight == "capture-switch"; checked <=> root.allow-display-capture; }
-                    authorize-media-btn := Button { focus-requested: root.settings-pending-focus == "micro-camera-bouton"; text: "Autoriser le micro et la caméra"; primary: root.allow-microphone && root.allow-camera; clicked => { root.authorize-media-devices(); } }
-                    VerticalLayout {
-                        spacing: 8px;
-                        privacy-micro-btn := Button { focus-requested: root.settings-pending-focus == "privacy-micro"; text: "Paramètres Windows — microphone"; clicked => { root.open-privacy-settings("microphone"); } }
-                        privacy-camera-btn := Button { focus-requested: root.settings-pending-focus == "privacy-camera"; text: "Paramètres Windows — caméra"; clicked => { root.open-privacy-settings("camera"); } }
-                    }
-                    if root.media-permissions-status != "": Text { text: root.media-permissions-status; color: root.accent; wrap: word-wrap; }
-
-
-                                        Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
-                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
-                    }
-                }
-                if root.settings-section == 4: Rectangle {
-                    height: root.settings-section == 4 ? shortcuts-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    shortcuts-settings := VerticalLayout {
-                    spacing: 14px;
-Text { text: "Raccourci vers l'assistant"; color: root.foreground; font-size: 18px; font-weight: 600; }
-                    opt-ai-shortcut := OptionSwitch { focus-requested: root.settings-pending-focus == "raccourci-ia-switch"; label: "Ouvrir l'IA avec le texte sélectionné"; highlighted: root.settings-highlight == "raccourci-ia-switch"; checked <=> root.ai-shortcut-enabled; }
+                border-radius: 26px;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+                    if root.ext-settings-section-visible[0]: SettingsNavItem { text: "Général"; selected: root.settings-section == 0; clicked => { root.settings-section = 0; } }
+                    if root.ext-settings-section-visible[1]: SettingsNavItem { text: "Bloqueur"; selected: root.settings-section == 1; clicked => { root.settings-section = 1; } }
+                    SettingsNavItem { text: "Autorisations"; selected: root.settings-section == 2; clicked => { root.settings-section = 2; } }
+                    if root.ext-settings-section-visible[3]: SettingsNavItem { text: "Apparence"; selected: root.settings-section == 3; clicked => { root.settings-section = 3; } }
+                    if root.ext-settings-section-visible[4]: SettingsNavItem { text: "Raccourcis"; selected: root.settings-section == 4; clicked => { root.settings-section = 4; } }
+                    if root.ext-settings-section-visible[5]: SettingsNavItem { text: "Vidéos"; selected: root.settings-section == 5; clicked => { root.settings-section = 5; } }
+                    if root.ext-settings-section-visible[6]: SettingsNavItem { text: "Intégration IA"; selected: root.settings-section == 6; clicked => { root.settings-section = 6; } }
+                    if root.ext-settings-section-visible[7]: SettingsNavItem { text: "Mots de passe"; selected: root.settings-section == 7; clicked => { root.clear-credential-editor(); root.settings-section = 7; } }
+                    SettingsNavItem { text: "Extensions"; selected: root.settings-section == 8; clicked => { root.settings-section = 8; } }
+                    Rectangle { vertical-stretch: 1; }
                     HorizontalLayout {
-                        spacing: 10px;
-                        Text { text: "Ctrl +"; color: root.foreground; vertical-alignment: center; }
-                        ai-shortcut-key-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "raccourci-ia-touche"; text <=> root.ai-shortcut-key; label: "Lettre du raccourci IA"; placeholder-text: "I"; enabled: root.ai-shortcut-enabled; }
-                    }
-
-                    opt-find-shortcut := OptionSwitch { focus-requested: root.settings-pending-focus == "raccourci-recherche-switch"; label: "Activer la recherche dans la page"; highlighted: root.settings-highlight == "raccourci-recherche-switch"; checked <=> root.find-shortcut-enabled; }
-                    HorizontalLayout { spacing: 10px; Text { text: "Ctrl +"; color: root.foreground; vertical-alignment: center; } find-key-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "raccourci-recherche-touche"; text <=> root.find-shortcut-key; placeholder-text: "F"; label: "Lettre du raccourci recherche"; enabled: root.find-shortcut-enabled; } }
-                    opt-ctrl-nav := OptionSwitch { focus-requested: root.settings-pending-focus == "navigation-ctrl"; label: "Ctrl + ← / → : page précédente / suivante"; highlighted: root.settings-highlight == "navigation-ctrl"; checked <=> root.ctrl-navigation; }
-                    opt-alt-nav := OptionSwitch { focus-requested: root.settings-pending-focus == "navigation-alt"; label: "Alt + ← / → : page précédente / suivante"; highlighted: root.settings-highlight == "navigation-alt"; checked <=> root.alt-navigation; }
-                    Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
-                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
-                                        }
-                }
-                if root.settings-section == 3: Rectangle {
-                    height: root.settings-section == 3 ? appearance-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    appearance-settings := VerticalLayout {
-                    spacing: 14px;
-Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
-                    opt-lightweight := OptionSwitch { focus-requested: root.settings-pending-focus == "interface-legere"; label: "Interface légère (moins d'effets et d'animations)"; highlighted: root.settings-highlight == "interface-legere"; checked <=> root.lightweight-ui; }
-                    Text { text: "Thème de couleur"; color: root.foreground; font-weight: 600; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-                        for nom[i] in ["Menthe", "Forêt", "Océan", "Nébuleuse", "Ambre", "Corail"]: Button {
-                            text: nom;
-                            primary: !root.custom-theme-active && root.theme-index == i;
-                            clicked => { root.custom-theme-active = false; root.theme-index = i; }
-                        }
-                    }
-                    Text { text: "Thème personnalisé"; color: root.foreground; font-weight: 600; }
-                    Text {
-                        text: root.custom-theme-available ? "Thème chargé : " + root.custom-theme-name : "Chargez un fichier JSON pour appliquer votre propre palette (accent_dark, accent_light, surface_dark, surface_light, halo1, halo2).";
-                        color: root.muted; wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        load-theme-btn := Button { focus-requested: root.settings-pending-focus == "theme-couleur" || root.settings-pending-focus == "theme-personnalise"; text: "Charger un thème…"; accessible-label: "Choisir un fichier de thème personnalisé"; clicked => { root.load-theme(); } }
-                        if root.custom-theme-available: Button {
-                            text: root.custom-theme-active ? "Thème personnalisé actif" : "Utiliser le thème personnalisé";
-                            primary: root.custom-theme-active;
-                            clicked => { root.custom-theme-active = true; }
-                        }
-                        if root.custom-theme-available: Button { text: "Retirer"; accessible-label: "Retirer le thème personnalisé"; clicked => { root.remove-custom-theme(); } }
-                    }
-                    if root.theme-status != "": Text { text: root.theme-status; color: root.accent; wrap: word-wrap; }
-
-                    HorizontalLayout {
-                        spacing: 10px;
-                        theme-toggle-btn := Button { focus-requested: root.settings-pending-focus == "theme-clair-sombre"; text: root.dark ? "Activer le thème clair" : "Activer le thème sombre"; clicked => { root.toggle-theme(); } }
-                    }
-                    Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
-                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
-                                        }
-                }
-                if root.settings-section == 5: Rectangle {
-                    height: root.settings-section == 5 ? video-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    video-settings := VerticalLayout {
-                    spacing: 14px;
-                    Text { text: "Vidéos en plein écran"; color: root.foreground; font-size: 22px; }
-                    opt-hide-videos := OptionSwitch { focus-requested: root.settings-pending-focus == "video-plein-ecran"; label: "Masquer automatiquement la barre en plein écran"; highlighted: root.settings-highlight == "video-plein-ecran"; checked <=> root.hide-on-videos; }
-
-                    Button { text: "Enregistrer"; clicked => { root.save-preferences(); } }
-                    Text { text: root.preferences-status; color: root.accent; wrap: word-wrap; }
-                    }
-                }
-                if root.settings-section == 7: Rectangle {
-                    height: root.settings-section == 7 ? credential-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    credential-settings := VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Mots de passe et identifiants"; color: root.foreground; font-size: 34px; font-weight: 200; }
-
-                    Text { text: root.credential-edit-id == 0 ? "Ajouter un identifiant" : "Modifier le mot de passe"; color: root.foreground; font-weight: 600; }
-                    credential-origin-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "coffre-site"; text <=> root.credential-origin; placeholder-text: "https://exemple.com"; label: "Site de l'identifiant"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
-                    credential-username-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "coffre-identifiant"; text <=> root.credential-username; placeholder-text: "Identifiant / adresse e-mail"; label: "Identifiant du coffre"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
-                    credential-password-edit := PasswordEdit { focus-requested: root.settings-pending-focus == "coffre-motdepasse"; text <=> root.credential-password; accessible-label: "Mot de passe du coffre"; enabled: root.vault-available; }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Button { text: "Sauvegarder l'identifiant"; enabled: root.vault-available && root.credential-origin != "" && root.credential-username != "" && root.credential-password != ""; clicked => { root.confirm-credential-save = true; } }
-                        Button { text: "Nouvel identifiant"; enabled: root.vault-available; clicked => { root.clear-credential-editor(); } }
-                        credential-import-btn := Button { focus-requested: root.settings-pending-focus == "coffre-import"; text: "Importer un CSV…"; accessible-label: "Importer des mots de passe depuis un fichier CSV Edge ou Chrome"; enabled: root.vault-available; clicked => { root.import-credentials-csv(); } }
-                    }
-                    Rectangle {
-                        visible: root.confirm-credential-save;
-                        height: root.confirm-credential-save ? save-confirmation.min-height : 0px;
-                        clip: true;
-                        vertical-stretch: 0;
-                        save-confirmation := VerticalLayout {
-                            spacing: 8px;
-                            Text { text: "Enregistrer " + root.credential-username + " pour " + root.credential-origin + " ? Le mot de passe existant pour ce compte sera remplacé."; color: root.foreground; wrap: word-wrap; }
-                            HorizontalLayout { spacing: 10px; Button { text: "Confirmer la sauvegarde"; enabled: root.vault-available; clicked => { root.save-credential(); root.confirm-credential-save = false; } } Button { text: "Annuler la sauvegarde"; clicked => { root.clear-credential-editor(); } } }
-                        }
-                    }
-                    Text { text: root.credentials-status; color: root.accent; wrap: word-wrap; }
-                    LineEdit { text <=> root.credential-filter; placeholder-text: "Filtrer par site ou identifiant…"; accessible-label: "Filtrer les identifiants"; }
-                    Rectangle {
-                        visible: root.confirm-credential-delete != 0;
-                        height: root.confirm-credential-delete != 0 ? delete-confirmation.min-height : 0px;
-                        clip: true;
-                        vertical-stretch: 0;
-                        delete-confirmation := VerticalLayout {
-                            spacing: 8px;
-                            Text { text: "Supprimer cet identifiant du coffre ?"; color: root.foreground; }
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Button { text: "Confirmer la suppression de l'identifiant"; clicked => { root.delete-credential(root.confirm-credential-delete); root.confirm-credential-delete = 0; } }
-                                Button { text: "Annuler la suppression"; clicked => { root.confirm-credential-delete = 0; } }
-                            }
-                        }
-                    }
-                    if root.credential-rows.length == 0: Text { text: "Aucun identifiant enregistré ou correspondant au filtre."; color: root.muted; }
-                    ListView {
-                    height: 320px;
-                    viewport-width: self.visible-width;
-                    for entry in root.credential-rows: Glass {
-                        height: 84px; border-radius: 20px;
-                        HorizontalLayout {
-                            padding: 12px; spacing: 10px;
-                            VerticalLayout { spacing: 4px; horizontal-stretch: 1; Text { text: entry.origin; color: root.accent; overflow: elide; } Text { text: entry.username; color: root.foreground; overflow: elide; } }
-                            Button { text: "Modifier"; accessible-label: "Modifier " + entry.username + " sur " + entry.origin; clicked => { root.edit-credential(entry.id); } }
-                             Button { text: "Supprimer"; accessible-label: "Supprimer " + entry.username + " sur " + entry.origin; clicked => { root.confirm-credential-delete = entry.id; } }
-                         }
-                     }
-                    }
-                }
-                }
-                if root.settings-section == 6: Rectangle {
-                    height: root.settings-section == 6 ? ai-settings.min-height : 0px;
-                    clip: true;
-                    vertical-stretch: 0;
-                    ai-settings := VerticalLayout {
-                spacing: 14px;
-                Text { text: "Settings · Intégration IA"; color: root.foreground; font-size: 34px; font-weight: 200; }
-
-                Text { text: "Endpoint personnalisé"; color: root.foreground; }
-                ai-endpoint-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "ia-endpoint"; text <=> root.ai-endpoint; placeholder-text: "https://api.openai.com/v1"; label: "Endpoint IA"; }
-
-                Text { text: "Modèle"; color: root.foreground; }
-                ai-model-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "ia-modele"; text <=> root.ai-model; placeholder-text: "Nom du modèle proposé par ton service"; label: "Modèle IA"; }
-                Text { text: "Clé API"; color: root.foreground; }
-                ai-api-key-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "ia-cle"; text <=> root.ai-key; input-type: password; placeholder-text: "Facultative pour un service local"; label: "Clé API IA"; }
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    ai-save-btn := Button { focus-requested: root.settings-pending-focus == "ia-enregistrer"; text: "Enregistrer les paramètres"; enabled: !root.ai-busy; clicked => { root.save-settings(); } }
-                    Button { text: "Ouvrir l'assistant"; clicked => { root.select-tab(2); } }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                Text { text: root.settings-status; color: root.accent; wrap: word-wrap; }
-                Rectangle { min-height: 12px; vertical-stretch: 1; }
-                    }
-                }
+                        alignment: center;
+                        SettingsPill { text: "‹ Masquer"; a11y-label: "Masquer la navigation des réglages"; clicked => { root.settings-rail-visible = false; } }
                     }
                 }
             }
+            if !root.settings-rail-visible: VerticalLayout {
+                width: 44px;
+                SettingsPill { text: "»"; a11y-label: "Afficher la navigation des réglages"; width: 40px; clicked => { root.settings-rail-visible = true; } }
+                Rectangle { vertical-stretch: 1; }
+            }
+            settings-scroll := ScrollView {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                viewport-width: self.visible-width;
+                viewport-height: settings-scroll-column.preferred-height;
+                settings-scroll-column := VerticalLayout {
+                    width: settings-scroll.visible-width;
+                    alignment: start;
+                    padding-top: 12px;
+                    padding-bottom: 32px;
+                    HorizontalLayout {
+                        alignment: center;
+                        settings-column := VerticalLayout {
+                            width: min(640px, settings-scroll.visible-width - 24px);
+                            horizontal-stretch: 0;
+                            spacing: 16px;
+
+                            // ─────────────────────────── Général ───────────────────────────
+                            if root.settings-section == 0 && root.ext-settings-section-visible[0]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Général"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Confidentialité"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Historique de navigation";
+                                        description: root.history-enabled ? "Les pages visitées sont enregistrées" : "En pause : aucune nouvelle page enregistrée";
+                                        highlighted: root.settings-highlight == "pause-historique";
+                                        SettingsSwitch {
+                                            label: "Historique de navigation";
+                                            checked: root.history-enabled;
+                                            focus-requested: root.settings-pending-focus == "pause-historique";
+                                            highlighted: root.settings-highlight == "pause-historique";
+                                            toggled(v) => { root.toggle-history(); }
+                                        }
+                                    }
+                                }
+                                if root.history-control-status != "": Text { text: root.history-control-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Navigation"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    if root.ext-settings-option-visible[2]: SettingsRow {
+                                        label: "Masquer la barre sur les sites";
+                                        highlighted: root.settings-highlight == "barre-sites";
+                                        SettingsSwitch {
+                                            label: "Masquer la barre sur les sites";
+                                            checked: root.hide-on-sites;
+                                            focus-requested: root.settings-pending-focus == "barre-sites";
+                                            highlighted: root.settings-highlight == "barre-sites";
+                                            toggled(v) => { root.hide-on-sites = v; }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[2] && (root.ext-settings-option-visible[1] || root.ext-settings-option-visible[3] || root.ext-settings-option-visible[4]): SettingsDivider { }
+                                    if root.ext-settings-option-visible[1]: SettingsRow {
+                                        label: "Suggestions d'adresse";
+                                        highlighted: root.settings-highlight == "suggestions-adresse";
+                                        SettingsSwitch {
+                                            label: "Suggestions d'adresse";
+                                            checked: root.address-suggestions;
+                                            focus-requested: root.settings-pending-focus == "suggestions-adresse";
+                                            highlighted: root.settings-highlight == "suggestions-adresse";
+                                            toggled(v) => { root.address-suggestions = v; }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[1] && (root.ext-settings-option-visible[3] || root.ext-settings-option-visible[4]): SettingsDivider { }
+                                    if root.ext-settings-option-visible[3]: SettingsRow {
+                                        label: "Suspendre les pages cachées";
+                                        description: "Après 10 secondes";
+                                        highlighted: root.settings-highlight == "suspendre-pages";
+                                        SettingsSwitch {
+                                            label: "Suspendre les pages cachées";
+                                            checked: root.suspend-hidden-pages;
+                                            focus-requested: root.settings-pending-focus == "suspendre-pages";
+                                            highlighted: root.settings-highlight == "suspendre-pages";
+                                            toggled(v) => { root.suspend-hidden-pages = v; }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[3] && root.ext-settings-option-visible[4]: SettingsDivider { }
+                                    if root.ext-settings-option-visible[4]: SettingsRow {
+                                        label: "Garder les onglets en mémoire";
+                                        description: "Les pages ouvertes ne sont pas rechargées au changement d'onglet";
+                                        highlighted: root.settings-highlight == "onglets-persistants";
+                                        SettingsSwitch {
+                                            label: "Garder les onglets en mémoire";
+                                            checked: root.persistent-tabs;
+                                            focus-requested: root.settings-pending-focus == "onglets-persistants";
+                                            highlighted: root.settings-highlight == "onglets-persistants";
+                                            toggled(v) => { root.persistent-tabs = v; }
+                                        }
+                                    }
+                                }
+                                Text { text: "Navigateur"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Navigateur par défaut";
+                                        description: "Ouvrir les liens, PDF, images et vidéos avec SimulNavigator";
+                                        highlighted: root.settings-highlight == "navigateur-defaut";
+                                        SettingsPill {
+                                            text: "Définir par défaut";
+                                            primary: true;
+                                            focus-requested: root.settings-pending-focus == "navigateur-defaut";
+                                            clicked => { root.set-default-browser(); }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Mises à jour";
+                                        description: root.update-phase == 2 ? "SimulNavigator " + root.update-version + " est disponible sur GitHub" : root.update-phase == 3 ? "Téléchargement de la mise à jour en cours…" : root.update-phase == 4 ? "Installation et redémarrage…" : root.update-phase == 5 && root.update-status != "" ? root.update-status : "Version installée : " + root.update-current-version;
+                                        highlighted: root.settings-highlight == "mises-a-jour";
+                                        SettingsPill {
+                                            text: root.update-phase == 2 ? "Mettre à jour" : root.update-phase == 5 && root.update-ready ? "Réessayer l'installation" : root.update-phase == 5 && root.update-retry-download ? "Réessayer le téléchargement" : "Vérifier les mises à jour";
+                                            primary: root.update-phase == 2 || (root.update-phase == 5 && (root.update-ready || root.update-retry-download));
+                                            enabled: root.update-phase != 1 && root.update-phase != 3 && root.update-phase != 4;
+                                            focus-requested: root.settings-pending-focus == "mises-a-jour";
+                                            clicked => {
+                                                if root.update-phase == 2 { root.update-download(); }
+                                                else if root.update-phase == 5 && root.update-ready { root.update-install(); }
+                                                else if root.update-phase == 5 && root.update-retry-download { root.update-download(); }
+                                                else { root.update-check(); }
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.default-browser-status != "": Text { text: root.default-browser-status; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                if root.update-status != "" && root.update-phase != 5: Text { text: root.update-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        SettingsPill { text: "Enregistrer"; primary: true; clicked => { root.save-preferences(); } }
+                                    }
+                                }
+                            }
+
+                            // ─────────────────────────── Bloqueur ───────────────────────────
+                            if root.settings-section == 1 && root.ext-settings-section-visible[1]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Bloqueur"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Protection"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Bloqueur de publicités";
+                                        description: root.adblock-enabled ? root.adblock-blocked-count + " requête(s) bloquée(s) sur cette page" : "Désactivé : aucune requête n'est filtrée";
+                                        highlighted: root.settings-highlight == "bloqueur";
+                                        SettingsSwitch {
+                                            label: "Bloqueur de publicités";
+                                            checked: root.adblock-enabled;
+                                            focus-requested: root.settings-pending-focus == "bloqueur";
+                                            highlighted: root.settings-highlight == "bloqueur";
+                                            toggled(v) => { root.toggle-adblock(); }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Mode renforcé";
+                                        description: "Peut casser certains sites";
+                                        highlighted: root.settings-highlight == "bloqueur-renforce";
+                                        SettingsSwitch {
+                                            label: "Mode renforcé";
+                                            checked: root.adblock-aggressive;
+                                            focus-requested: root.settings-pending-focus == "bloqueur-renforce";
+                                            highlighted: root.settings-highlight == "bloqueur-renforce";
+                                            toggled(v) => { root.toggle-adblock-aggressive(); }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Actif sur ce site";
+                                        description: root.adblock-site-allowed ? "Bloqueur désactivé pour le site courant" : "Blocage actif pour le site courant";
+                                        highlighted: root.settings-highlight == "bloqueur-site";
+                                        SettingsSwitch {
+                                            label: "Actif sur ce site";
+                                            checked: !root.adblock-site-allowed;
+                                            focus-requested: root.settings-pending-focus == "bloqueur-site";
+                                            highlighted: root.settings-highlight == "bloqueur-site";
+                                            toggled(v) => { root.toggle-adblock-site(); }
+                                        }
+                                    }
+                                }
+                                if root.adblock-status != "": Text { text: root.adblock-status; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Personnaliser"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Masquer un élément de la page";
+                                        highlighted: root.settings-highlight == "bloqueur-element";
+                                        SettingsPill {
+                                            text: "Choisir";
+                                            focus-requested: root.settings-pending-focus == "bloqueur-element";
+                                            clicked => { root.start-element-picker(); }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Mes règles";
+                                        description: root.adblock-custom-rules-count + " règle(s)";
+                                        SettingsPill {
+                                            text: root.adblock-rules-open ? "⌄" : "›";
+                                            a11y-label: root.adblock-rules-open ? "Masquer mes règles" : "Afficher mes règles";
+                                            width: 34px;
+                                            clicked => { root.adblock-rules-open = !root.adblock-rules-open; }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Listes de filtres";
+                                        description: root.adblock-status != "" ? root.adblock-status : "Listes intégrées et listes personnalisées";
+                                        highlighted: root.settings-highlight == "bloqueur-listes" || root.settings-highlight == "bloqueur-liste-maj";
+                                        SettingsPill {
+                                            text: root.adblock-lists-open ? "⌄" : "›";
+                                            a11y-label: root.adblock-lists-open ? "Masquer les listes de filtres" : "Afficher les listes de filtres";
+                                            width: 34px;
+                                            focus-requested: root.settings-pending-focus == "bloqueur-listes" || root.settings-pending-focus == "bloqueur-liste-maj";
+                                            clicked => { root.adblock-lists-open = !root.adblock-lists-open; }
+                                        }
+                                    }
+                                }
+                                if root.adblock-rules-open: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        Text { text: "Mes règles personnalisées"; color: root.foreground; font-size: 13px; font-weight: 600; }
+                                        Text { text: root.adblock-custom-rules-count + " règle(s) enregistrée(s) pour masquer des éléments sur les sites."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill { text: "Effacer mes règles personnalisées"; clicked => { root.clear-adblock-custom-rules(); } }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            SettingsPill { text: "Fermer"; clicked => { root.adblock-rules-open = false; } }
+                                        }
+                                    }
+                                }
+                                if root.adblock-lists-open: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        Text { text: "Listes de filtres"; color: root.foreground; font-size: 13px; font-weight: 600; }
+                                        Text { text: "Listes personnalisées : une adresse complète par ligne (https uniquement)."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                        Rectangle {
+                                            property <bool> focus-requested: root.settings-pending-focus == "bloqueur-listes";
+                                            changed focus-requested => { if self.focus-requested { adblock-lists-edit.focus(); } }
+                                            adblock-lists-edit := TextEdit { text <=> root.adblock-custom-lists; height: 84px; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill { text: "Enregistrer les listes"; primary: true; clicked => { root.save-adblock-custom-lists(); } }
+                                            SettingsPill { text: "Mettre à jour maintenant"; focus-requested: root.settings-pending-focus == "bloqueur-liste-maj"; clicked => { root.refresh-adblock-lists(); } }
+                                        }
+                                    }
+                                }
+                                if root.preferences-status != "": Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Le bloqueur intégré supprime l'essentiel des publicités et traceurs tiers, avec les scriptlets uBlock (règles YouTube incluses). Certaines publicités servies par les sites eux-mêmes ou contournant les listes peuvent rester. Si un site ne fonctionne plus, désactivez le bloqueur pour ce site puis actualisez la page."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                            }
+
+                            // ─────────────────────────── Autorisations ───────────────────────────
+                            if root.settings-section == 2: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Autorisations"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Accès des sites"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Microphone";
+                                        highlighted: root.settings-highlight == "micro-switch";
+                                        SettingsSwitch {
+                                            label: "Autoriser le microphone";
+                                            checked: root.allow-microphone;
+                                            focus-requested: root.settings-pending-focus == "micro-switch";
+                                            highlighted: root.settings-highlight == "micro-switch";
+                                            toggled(v) => { root.allow-microphone = v; }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Caméra";
+                                        highlighted: root.settings-highlight == "camera-switch";
+                                        SettingsSwitch {
+                                            label: "Autoriser la caméra";
+                                            checked: root.allow-camera;
+                                            focus-requested: root.settings-pending-focus == "camera-switch";
+                                            highlighted: root.settings-highlight == "camera-switch";
+                                            toggled(v) => { root.allow-camera = v; }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Capture d'écran";
+                                        highlighted: root.settings-highlight == "capture-switch";
+                                        SettingsSwitch {
+                                            label: "Autoriser la capture d'écran";
+                                            checked: root.allow-display-capture;
+                                            focus-requested: root.settings-pending-focus == "capture-switch";
+                                            highlighted: root.settings-highlight == "capture-switch";
+                                            toggled(v) => { root.allow-display-capture = v; }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Autoriser le micro et la caméra";
+                                        description: "Active immédiatement les deux accès pour les prochaines demandes";
+                                        highlighted: root.settings-highlight == "micro-camera-bouton";
+                                        SettingsPill {
+                                            text: "Autoriser";
+                                            primary: root.allow-microphone && root.allow-camera;
+                                            focus-requested: root.settings-pending-focus == "micro-camera-bouton";
+                                            clicked => { root.authorize-media-devices(); }
+                                        }
+                                    }
+                                }
+                                if root.media-permissions-status != "": Text { text: root.media-permissions-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Windows · Un accès ne fonctionne pas ?"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Microphone";
+                                        description: "Confidentialité et sécurité → Microphone";
+                                        highlighted: root.settings-highlight == "privacy-micro";
+                                        SettingsPill {
+                                            text: "Ouvrir les paramètres Windows";
+                                            focus-requested: root.settings-pending-focus == "privacy-micro";
+                                            clicked => { root.open-privacy-settings("microphone"); }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Caméra";
+                                        description: "Confidentialité et sécurité → Caméra";
+                                        highlighted: root.settings-highlight == "privacy-camera";
+                                        SettingsPill {
+                                            text: "Ouvrir les paramètres Windows";
+                                            focus-requested: root.settings-pending-focus == "privacy-camera";
+                                            clicked => { root.open-privacy-settings("camera"); }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        SettingsPill { text: "Enregistrer"; primary: true; clicked => { root.save-preferences(); } }
+                                    }
+                                }
+                            }
+
+                            // ─────────────────────────── Apparence ───────────────────────────
+                            if root.settings-section == 3 && root.ext-settings-section-visible[3]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Apparence"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Thème"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Couleur";
+                                        highlighted: root.settings-highlight == "theme-couleur";
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: end;
+                                            SettingsSwatch { swatch: #8dffb5; label: "Thème Menthe"; selected: !root.custom-theme-active && root.theme-index == 0; focus-requested: root.settings-pending-focus == "theme-couleur"; clicked => { root.custom-theme-active = false; root.theme-index = 0; } }
+                                            SettingsSwatch { swatch: #86c99a; label: "Thème Forêt"; selected: !root.custom-theme-active && root.theme-index == 1; clicked => { root.custom-theme-active = false; root.theme-index = 1; } }
+                                            SettingsSwatch { swatch: #7cc8ff; label: "Thème Océan"; selected: !root.custom-theme-active && root.theme-index == 2; clicked => { root.custom-theme-active = false; root.theme-index = 2; } }
+                                            SettingsSwatch { swatch: #c3a6ff; label: "Thème Nébuleuse"; selected: !root.custom-theme-active && root.theme-index == 3; clicked => { root.custom-theme-active = false; root.theme-index = 3; } }
+                                            SettingsSwatch { swatch: #ffc46b; label: "Thème Ambre"; selected: !root.custom-theme-active && root.theme-index == 4; clicked => { root.custom-theme-active = false; root.theme-index = 4; } }
+                                            SettingsSwatch { swatch: #ff9db0; label: "Thème Corail"; selected: !root.custom-theme-active && root.theme-index == 5; clicked => { root.custom-theme-active = false; root.theme-index = 5; } }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[7] || root.ext-settings-option-visible[6]: SettingsDivider { }
+                                    if root.ext-settings-option-visible[7]: SettingsRow {
+                                        label: "Mode";
+                                        highlighted: root.settings-highlight == "theme-clair-sombre";
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill {
+                                                text: "Sombre";
+                                                primary: root.dark;
+                                                focus-requested: root.settings-pending-focus == "theme-clair-sombre" && root.dark;
+                                                clicked => { if !root.dark { root.toggle-theme(); } }
+                                            }
+                                            SettingsPill {
+                                                text: "Clair";
+                                                primary: !root.dark;
+                                                focus-requested: root.settings-pending-focus == "theme-clair-sombre" && !root.dark;
+                                                clicked => { if root.dark { root.toggle-theme(); } }
+                                            }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[7] && root.ext-settings-option-visible[6]: SettingsDivider { }
+                                    if root.ext-settings-option-visible[6]: SettingsRow {
+                                        label: "Thème personnalisé";
+                                        description: root.custom-theme-available ? "Thème chargé : " + root.custom-theme-name : "Chargez un fichier JSON pour appliquer votre propre palette";
+                                        highlighted: root.settings-highlight == "theme-personnalise";
+                                        SettingsPill {
+                                            text: "Importer un fichier";
+                                            focus-requested: root.settings-pending-focus == "theme-personnalise";
+                                            clicked => { root.load-theme(); }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[6] && root.custom-theme-available: SettingsDivider { }
+                                    if root.ext-settings-option-visible[6] && root.custom-theme-available: SettingsRow {
+                                        label: root.custom-theme-name;
+                                        description: root.custom-theme-active ? "Thème personnalisé appliqué" : "Thème personnalisé disponible";
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill {
+                                                text: "Utiliser";
+                                                primary: root.custom-theme-active;
+                                                clicked => { root.custom-theme-active = true; }
+                                            }
+                                            SettingsPill {
+                                                text: "Retirer";
+                                                a11y-label: "Retirer le thème personnalisé";
+                                                clicked => { root.remove-custom-theme(); }
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.theme-status != "": Text { text: root.theme-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Performances"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                if root.ext-settings-option-visible[0]: SettingsCard {
+                                    SettingsRow {
+                                        label: "Interface légère";
+                                        description: "Moins d'effets et d'animations";
+                                        highlighted: root.settings-highlight == "interface-legere";
+                                        SettingsSwitch {
+                                            label: "Interface légère";
+                                            checked: root.lightweight-ui;
+                                            focus-requested: root.settings-pending-focus == "interface-legere";
+                                            highlighted: root.settings-highlight == "interface-legere";
+                                            toggled(v) => { root.lightweight-ui = v; }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        SettingsPill { text: "Enregistrer"; primary: true; clicked => { root.save-preferences(); } }
+                                    }
+                                }
+                            }
+
+                            // ─────────────────────────── Raccourcis ───────────────────────────
+                            if root.settings-section == 4 && root.ext-settings-section-visible[4]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Raccourcis"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Assistant"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    if root.ext-settings-option-visible[8]: SettingsRow {
+                                        label: "Ouvrir l'IA avec la sélection";
+                                        highlighted: root.settings-highlight == "raccourci-ia-switch";
+                                        SettingsSwitch {
+                                            label: "Ouvrir l'IA avec le texte sélectionné";
+                                            checked: root.ai-shortcut-enabled;
+                                            focus-requested: root.settings-pending-focus == "raccourci-ia-switch";
+                                            highlighted: root.settings-highlight == "raccourci-ia-switch";
+                                            toggled(v) => { root.ai-shortcut-enabled = v; }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[8]: SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Touche";
+                                        highlighted: root.settings-highlight == "raccourci-ia-touche";
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: "Ctrl +"; color: root.muted; font-size: 12px; vertical-alignment: center; }
+                                            SettingsKeyField {
+                                                text <=> root.ai-shortcut-key;
+                                                label: "Lettre du raccourci IA";
+                                                placeholder-text: "I";
+                                                enabled: root.ai-shortcut-enabled;
+                                                focus-requested: root.settings-pending-focus == "raccourci-ia-touche";
+                                            }
+                                        }
+                                    }
+                                }
+                                Text { text: "Dans la page"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    if root.ext-settings-option-visible[9]: SettingsRow {
+                                        label: "Rechercher dans la page";
+                                        highlighted: root.settings-highlight == "raccourci-recherche-switch";
+                                        SettingsSwitch {
+                                            label: "Activer la recherche dans la page";
+                                            checked: root.find-shortcut-enabled;
+                                            focus-requested: root.settings-pending-focus == "raccourci-recherche-switch";
+                                            highlighted: root.settings-highlight == "raccourci-recherche-switch";
+                                            toggled(v) => { root.find-shortcut-enabled = v; }
+                                        }
+                                    }
+                                    if root.ext-settings-option-visible[9]: SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Touche";
+                                        highlighted: root.settings-highlight == "raccourci-recherche-touche";
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: "Ctrl +"; color: root.muted; font-size: 12px; vertical-alignment: center; }
+                                            SettingsKeyField {
+                                                text <=> root.find-shortcut-key;
+                                                label: "Lettre du raccourci recherche";
+                                                placeholder-text: "F";
+                                                enabled: root.find-shortcut-enabled;
+                                                focus-requested: root.settings-pending-focus == "raccourci-recherche-touche";
+                                            }
+                                        }
+                                    }
+                                }
+                                Text { text: "Navigation"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Ctrl + ← / → : précédent, suivant";
+                                        highlighted: root.settings-highlight == "navigation-ctrl";
+                                        SettingsSwitch {
+                                            label: "Ctrl + flèches : page précédente ou suivante";
+                                            checked: root.ctrl-navigation;
+                                            focus-requested: root.settings-pending-focus == "navigation-ctrl";
+                                            highlighted: root.settings-highlight == "navigation-ctrl";
+                                            toggled(v) => { root.ctrl-navigation = v; }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Alt + ← / → : précédent, suivant";
+                                        highlighted: root.settings-highlight == "navigation-alt";
+                                        SettingsSwitch {
+                                            label: "Alt + flèches : page précédente ou suivante";
+                                            checked: root.alt-navigation;
+                                            focus-requested: root.settings-pending-focus == "navigation-alt";
+                                            highlighted: root.settings-highlight == "navigation-alt";
+                                            toggled(v) => { root.alt-navigation = v; }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        SettingsPill { text: "Enregistrer"; primary: true; clicked => { root.save-preferences(); } }
+                                    }
+                                }
+                            }
+
+                            // ─────────────────────────── Vidéos ───────────────────────────
+                            if root.settings-section == 5 && root.ext-settings-section-visible[5]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Vidéos"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Lecture"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                if root.ext-settings-option-visible[5]: SettingsCard {
+                                    SettingsRow {
+                                        label: "Masquer la barre en plein écran";
+                                        description: "Pendant la lecture d'une vidéo, la barre disparaît automatiquement";
+                                        highlighted: root.settings-highlight == "video-plein-ecran";
+                                        SettingsSwitch {
+                                            label: "Masquer automatiquement la barre en plein écran";
+                                            checked: root.hide-on-videos;
+                                            focus-requested: root.settings-pending-focus == "video-plein-ecran";
+                                            highlighted: root.settings-highlight == "video-plein-ecran";
+                                            toggled(v) => { root.hide-on-videos = v; }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        SettingsPill { text: "Enregistrer"; primary: true; clicked => { root.save-preferences(); } }
+                                    }
+                                }
+                            }
+
+                            // ─────────────────────────── Intégration IA ───────────────────────────
+                            if root.settings-section == 6 && root.ext-settings-section-visible[6]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Intégration IA"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                Text { text: "Assistant"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Ouvrir l'assistant";
+                                        description: "Conversation, résumé et questions sur la page";
+                                        SettingsPill { text: "Ouvrir"; primary: true; clicked => { root.select-tab(2); } }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Fournisseur";
+                                        description: root.ai-endpoint != "" ? root.ai-endpoint : "Aucun endpoint configuré";
+                                        SettingsValuePill { text: root.ai-endpoint != "" ? "Personnalisé" : "Non défini"; }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Modèle";
+                                        description: root.ai-model != "" ? "Modèle configuré" : "Aucun modèle choisi";
+                                        SettingsValuePill { text: root.ai-model != "" ? root.ai-model : "Non défini"; }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Clé d'accès";
+                                        description: root.ai-key != "" ? "Masquée" : "Non définie";
+                                        highlighted: root.settings-highlight == "ia-cle";
+                                        SettingsPill {
+                                            text: "Modifier";
+                                            focus-requested: root.settings-pending-focus == "ia-cle";
+                                            clicked => { ai-api-key-edit.focus-input(); }
+                                        }
+                                    }
+                                }
+                                Text { text: "Connexion"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        Text { text: "Endpoint personnalisé"; color: root.foreground; font-size: 12px; font-weight: 600; }
+                                        ai-endpoint-edit := DesignLineEdit { text <=> root.ai-endpoint; placeholder-text: "https://api.openai.com/v1"; label: "Endpoint IA"; focus-requested: root.settings-pending-focus == "ia-endpoint"; }
+                                        Text { text: "Modèle"; color: root.foreground; font-size: 12px; font-weight: 600; }
+                                        ai-model-edit := DesignLineEdit { text <=> root.ai-model; placeholder-text: "Nom du modèle proposé par ton service"; label: "Modèle IA"; focus-requested: root.settings-pending-focus == "ia-modele"; }
+                                        Text { text: "Clé API"; color: root.foreground; font-size: 12px; font-weight: 600; }
+                                        ai-api-key-edit := DesignLineEdit { text <=> root.ai-key; input-type: password; placeholder-text: "Facultative pour un service local"; label: "Clé API IA"; focus-requested: root.settings-pending-focus == "ia-cle"; }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            SettingsPill {
+                                                text: "Enregistrer les paramètres";
+                                                primary: true;
+                                                enabled: !root.ai-busy;
+                                                focus-requested: root.settings-pending-focus == "ia-enregistrer";
+                                                clicked => { root.save-settings(); }
+                                            }
+                                            SettingsPill { text: "Ouvrir l'assistant"; clicked => { root.select-tab(2); } }
+                                        }
+                                    }
+                                }
+                                if root.settings-status != "": Text { text: root.settings-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                            }
+
+                            // ─────────────────────────── Mots de passe ───────────────────────────
+                            if root.settings-section == 7 && root.ext-settings-section-visible[7]: VerticalLayout {
+                                spacing: 14px;
+                                Text { text: "Mots de passe"; color: root.foreground; font-size: 30px; font-weight: 200; }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    DesignLineEdit {
+                                        text <=> root.credential-filter;
+                                        placeholder-text: "Filtrer par site ou identifiant";
+                                        label: "Filtrer les identifiants";
+                                        horizontal-stretch: 1;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        horizontal-stretch: 0;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            SettingsPill {
+                                                text: "Importer un CSV";
+                                                a11y-label: "Importer des mots de passe depuis un fichier CSV Edge ou Chrome";
+                                                enabled: root.vault-available;
+                                                focus-requested: root.settings-pending-focus == "coffre-import";
+                                                clicked => { root.import-credentials-csv(); }
+                                            }
+                                            SettingsPill {
+                                                text: "+ Ajouter";
+                                                primary: true;
+                                                enabled: root.vault-available;
+                                                clicked => { root.clear-credential-editor(); root.credential-form-open = true; }
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.credentials-status != "": Text { text: root.credentials-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                if root.credential-form-open: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: root.credential-edit-id == 0 ? "Ajouter un identifiant" : "Modifier le mot de passe"; color: root.foreground; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                                            SettingsPill { text: "Fermer"; clicked => { root.credential-form-open = false; root.clear-credential-editor(); } }
+                                        }
+                                        Text { text: root.credential-edit-id == 0 ? "Le mot de passe est chiffré par votre compte Windows." : "Saisissez le nouveau mot de passe puis confirmez. Le mot de passe existant n'est pas affiché."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                        credential-origin-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "coffre-site"; text <=> root.credential-origin; placeholder-text: "https://exemple.com"; label: "Site de l'identifiant"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
+                                        credential-username-edit := DesignLineEdit { focus-requested: root.settings-pending-focus == "coffre-identifiant"; text <=> root.credential-username; placeholder-text: "Identifiant / adresse e-mail"; label: "Identifiant du coffre"; read-only: root.credential-edit-id != 0; enabled: root.vault-available; }
+                                        credential-password-edit := PasswordEdit { focus-requested: root.settings-pending-focus == "coffre-motdepasse"; text <=> root.credential-password; accessible-label: "Mot de passe du coffre"; enabled: root.vault-available; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill {
+                                                text: "Sauvegarder l'identifiant";
+                                                primary: true;
+                                                enabled: root.vault-available && root.credential-origin != "" && root.credential-username != "" && root.credential-password != "";
+                                                clicked => { root.confirm-credential-save = true; }
+                                            }
+                                            SettingsPill {
+                                                text: "Nouvel identifiant";
+                                                enabled: root.vault-available;
+                                                clicked => { root.clear-credential-editor(); }
+                                            }
+                                        }
+                                        if root.confirm-credential-save: Rectangle {
+                                            border-radius: 14px;
+                                            border-width: 1px;
+                                            border-color: Design.accent.with-alpha(50%);
+                                            background: Design.accent.with-alpha(10%);
+                                            save-confirmation := VerticalLayout {
+                                                padding: 12px;
+                                                spacing: 8px;
+                                                Text { text: "Enregistrer " + root.credential-username + " pour " + root.credential-origin + " ? Le mot de passe existant pour ce compte sera remplacé."; color: root.foreground; font-size: 12px; wrap: word-wrap; }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    SettingsPill {
+                                                        text: "Confirmer la sauvegarde";
+                                                        primary: true;
+                                                        enabled: root.vault-available;
+                                                        clicked => { root.save-credential(); root.confirm-credential-save = false; root.credential-form-open = false; }
+                                                    }
+                                                    SettingsPill { text: "Annuler"; clicked => { root.clear-credential-editor(); } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.confirm-credential-delete != 0: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        Text { text: "Supprimer cet identifiant du coffre ?"; color: root.foreground; font-size: 13px; font-weight: 600; }
+                                        Text { text: "Cette action est définitive."; color: root.muted; font-size: 11px; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill {
+                                                text: "Confirmer la suppression";
+                                                primary: true;
+                                                clicked => { root.delete-credential(root.confirm-credential-delete); root.confirm-credential-delete = 0; }
+                                            }
+                                            SettingsPill { text: "Annuler"; clicked => { root.confirm-credential-delete = 0; } }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: root.credential-rows.length == 0 ? "Aucun identifiant" : root.credential-rows.length + (root.credential-rows.length == 1 ? " identifiant" : " identifiants");
+                                    color: root.muted;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                }
+                                if root.credential-rows.length == 0: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 18px;
+                                        Text { text: "Aucun identifiant enregistré ou correspondant au filtre."; color: root.muted; font-size: 12px; wrap: word-wrap; }
+                                    }
+                                }
+                                if root.credential-rows.length > 0: SettingsCard {
+                                    for entry[index] in root.credential-rows: VerticalLayout {
+                                        spacing: 0px;
+                                        SettingsRow {
+                                            label: entry.origin;
+                                            description: entry.username;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                SettingsPill {
+                                                    text: "Modifier";
+                                                    a11y-label: "Modifier " + entry.username + " sur " + entry.origin;
+                                                    clicked => { root.credential-form-open = true; root.edit-credential(entry.id); }
+                                                }
+                                                SettingsPill {
+                                                    text: "Supprimer";
+                                                    a11y-label: "Supprimer " + entry.username + " sur " + entry.origin;
+                                                    clicked => { root.confirm-credential-delete = entry.id; }
+                                                }
+                                            }
+                                        }
+                                        if index < root.credential-rows.length - 1: SettingsDivider { }
+                                    }
+                                }
+                            }
+
+                            // ─────────────────────────── Extensions ───────────────────────────
+                            if root.settings-section == 8: VerticalLayout {
+                                spacing: 14px;
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    Text { text: "Extensions"; color: root.foreground; font-size: 30px; font-weight: 200; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        horizontal-stretch: 0;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            SettingsPill { text: "Ouvrir le dossier"; clicked => { root.extension-open-folder(); } }
+                                            SettingsPill {
+                                                text: "+ Importer";
+                                                primary: true;
+                                                focus-requested: root.settings-pending-focus == "extensions-importer";
+                                                clicked => { root.ext-import-menu-open = !root.ext-import-menu-open; }
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.ext-import-menu-open: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 8px;
+                                        Text { text: "Importer une extension"; color: root.foreground; font-size: 13px; font-weight: 600; }
+                                        Text { text: "Choisissez un dossier ou une archive ZIP contenant le fichier extension.json."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill { text: "Depuis un dossier…"; primary: true; a11y-label: "Importer une extension depuis un dossier"; clicked => { root.ext-import-menu-open = false; root.extension-import-folder(); } }
+                                            SettingsPill { text: "Depuis une archive ZIP…"; primary: true; a11y-label: "Importer une extension depuis une archive ZIP"; clicked => { root.ext-import-menu-open = false; root.extension-import-zip(); } }
+                                            SettingsPill { text: "Annuler"; clicked => { root.ext-import-menu-open = false; } }
+                                        }
+                                    }
+                                }
+                                if root.extension-safe-mode: Text { text: "Mode sans échec actif (--safe-mode) : toutes les extensions sont ignorées pour cette session."; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                if root.extension-status != "": Text { text: root.extension-status; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Installées"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                if root.extension-rows.length == 0: SettingsCard {
+                                    VerticalLayout {
+                                        padding: 18px;
+                                        Text { text: "Aucune extension installée. Déposez une extension dans le dossier extensions/ ou importez un dossier ou une archive ZIP."; color: root.muted; font-size: 12px; wrap: word-wrap; }
+                                    }
+                                }
+                                if root.extension-rows.length > 0: SettingsCard {
+                                    for row[index] in root.extension-rows: VerticalLayout {
+                                        spacing: 0px;
+                                        SettingsRow {
+                                            label: row.name;
+                                            description: row.description != "" ? row.description : (row.version != "" ? "v" + row.version : row.state);
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                SettingsPill {
+                                                    text: root.ext-open-id == row.id ? "⌄" : "›";
+                                                    a11y-label: (root.ext-open-id == row.id ? "Masquer les détails de " : "Afficher les détails de ") + row.name;
+                                                    width: 34px;
+                                                    clicked => { root.ext-open-id = root.ext-open-id == row.id ? "" : row.id; }
+                                                }
+                                                SettingsSwitch {
+                                                    label: (row.enabled ? "Désactiver " : "Activer ") + row.name;
+                                                    checked: row.enabled;
+                                                    enabled: !root.extension-safe-mode && row.error == "";
+                                                    toggled(v) => { root.extension-toggle(row.id, v); }
+                                                }
+                                            }
+                                        }
+                                        if root.ext-open-id == row.id: Rectangle {
+                                            height: ext-detail-layout.preferred-height;
+                                            vertical-stretch: 0;
+                                            background: Design.foreground.with-alpha(3%);
+                                            ext-detail-layout := VerticalLayout {
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                padding-top: 4px;
+                                                padding-bottom: 14px;
+                                                spacing: 6px;
+                                                Text { text: (row.version != "" ? "Version " + row.version + " · " : "") + "État : " + row.state; color: row.error != "" ? #f09090 : root.accent; font-size: 11px; overflow: elide; }
+                                                Text { text: "Permissions demandées : " + row.requested; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                                Text { text: "Permissions accordées : " + row.granted; color: row.granted == "Aucune" ? root.muted : root.accent; font-size: 11px; wrap: word-wrap; }
+                                                if row.error != "": Text { text: row.error; color: #f09090; font-size: 11px; wrap: word-wrap; }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    SettingsPill { text: "Recharger"; a11y-label: "Recharger " + row.name; clicked => { root.extension-reload(row.id); } }
+                                                    SettingsPill { text: "Monter"; a11y-label: "Monter " + row.name; enabled: index > 0; clicked => { root.extension-move(row.id, -1); } }
+                                                    SettingsPill { text: "Descendre"; a11y-label: "Descendre " + row.name; enabled: index < root.extension-rows.length - 1; clicked => { root.extension-move(row.id, 1); } }
+                                                }
+                                            }
+                                        }
+                                        if index < root.extension-rows.length - 1: SettingsDivider { }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    SettingsPill {
+                                        text: "Revenir à l'interface par défaut";
+                                        a11y-label: "Désactiver toutes les extensions et révoquer leurs permissions";
+                                        focus-requested: root.settings-pending-focus == "extensions-defaut";
+                                        clicked => { root.extension-reset-defaults(); }
+                                    }
+                                    SettingsPill { text: "Effacer le journal"; clicked => { root.extension-clear-logs(); } }
+                                }
+                                Text { text: "Journal des extensions"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        Rectangle {
+                                            height: 170px;
+                                            border-radius: 14px;
+                                            border-width: 1px;
+                                            border-color: Design.border;
+                                            background: Design.field;
+                                            clip: true;
+                                            ext-log-scroll := ScrollView {
+                                                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                                viewport-width: self.visible-width;
+                                                viewport-height: log-text.height;
+                                                log-text := Text { width: ext-log-scroll.visible-width - 20px; x: 10px; y: 8px; text: root.extension-logs != "" ? root.extension-logs : "Aucun message."; color: root.muted; font-size: 11px; wrap: word-wrap; accessible-role: text; accessible-label: "Journal des extensions"; }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Slot limité à la zone de contenu : la navigation des réglages, les
+        // sections protégées Autorisations (2) et Extensions (8), le bouton de
+        // retour aux défauts et les confirmations d'identifiants restent au-dessus.
+        UiNodeSlot {
+            visible: root.settings-section != 2 && root.settings-section != 8 && !(root.settings-section == 7 && (root.confirm-credential-save || root.confirm-credential-delete != 0));
+            x: 16px + (root.settings-rail-visible ? 228px : 68px);
+            y: 10px;
+            width: max(0px, parent.width - self.x - 16px);
+            height: max(0px, parent.height - 26px);
+            nodes: root.settings-extra-nodes;
+            activate(command) => { root.extension-command(command); }
         }
     }
     if root.active-tab == 3 && root.settings-query != "" && root.settings-suggestions.length > 0: Glass {
@@ -1222,7 +2067,8 @@ Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
             for row in root.settings-suggestions: Rectangle {
                 height: 40px;
                 border-radius: 12px;
-                background: row-touch.has-hover ? root.hover : transparent;
+                background: row-touch.pressed ? root.accent.with-alpha(35%) : row-touch.has-hover ? root.hover : transparent;
+                animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
                 accessible-role: button;
                 accessible-label: row.label;
                 accessible-action-default => { root.go-to-setting(row.section, row.target); }
@@ -1235,6 +2081,194 @@ Text { text: "Apparence"; color: root.foreground; font-size: 22px; }
                 }
                 row-touch := TouchArea { mouse-cursor: pointer; clicked => { root.go-to-setting(row.section, row.target); } }
             }
+        }
+    }
+    if root.extension-consent-visible: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #030912cc;
+        TouchArea { }
+        Glass {
+            width: min(520px, parent.width - 32px);
+            height: min(parent.height - 32px, root.extension-consent-rows.length * 50px + 250px);
+            x: (parent.width - self.width) / 2;
+            y: max(16px, (parent.height - self.height) / 2);
+            border-radius: 26px;
+            background: Design.lightweight ? Design.panel : Design.surface.brighter(110%);
+            TouchArea { }
+            consent-panel := VerticalLayout {
+                padding: 22px;
+                spacing: 10px;
+                Text { text: "Autoriser l'extension « " + root.extension-consent-name + " » ?"; color: root.foreground; font-size: 20px; font-weight: 600; wrap: word-wrap; }
+                Text { text: "Cette extension demande les permissions suivantes. Vous pourrez la désactiver ou révoquer ses permissions à tout moment dans Settings → Extensions."; color: root.muted; wrap: word-wrap; }
+                for row in root.extension-consent-rows: Rectangle {
+                    height: 46px;
+                    border-radius: 12px;
+                    background: Design.foreground.with-alpha(4%);
+                    VerticalLayout {
+                        padding: 5px;
+                        spacing: 1px;
+                        Text { text: row.label + " (" + row.id + ")"; color: root.foreground; font-size: 12px; font-weight: 600; overflow: elide; }
+                        Text { text: row.description; color: root.muted; font-size: 11px; wrap: word-wrap; overflow: elide; }
+                    }
+                }
+                if root.extension-consent-rows.length == 0: Text { text: "Aucune permission particulière requise."; color: root.muted; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    Button { text: "Refuser"; accessible-label: "Refuser et ne pas activer l'extension"; clicked => { root.extension-cancel-consent(); } }
+                    Button { text: "Autoriser et activer"; accessible-label: "Autoriser les permissions et activer l'extension"; primary: true; clicked => { root.extension-accept-consent(); } }
+                }
+            }
+        }
+    }
+    // Dialogue de mise à jour : voile sombre sur toute la fenêtre, dialogue
+    // centré, Échap ferme tant que rien n'est en cours, téléchargement annulable.
+    if root.update-dialog-open: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #030912aa;
+        update-focus-timer := Timer {
+            interval: 16ms;
+            running: root.update-focus-applied != root.update-focus-seq;
+            triggered => {
+                root.update-focus-applied = root.update-focus-seq;
+                if root.update-phase == 1 || root.update-phase == 4 { update-keys.focus(); }
+            }
+        }
+        TouchArea { clicked => { if root.update-phase != 3 && root.update-phase != 4 { root.update-dismiss(); } } }
+        update-keys := FocusScope {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.Escape && root.update-phase != 3 && root.update-phase != 4 { root.update-dismiss(); return accept; }
+                // Piège le focus clavier dans le dialogue : Tab passe d'un
+                // bouton du dialogue à l'autre sans atteindre l'interface dessous.
+                if event.text == Key.Tab || event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift) {
+                    if root.update-phase == 2 {
+                        if later-button.focused { action-button.focus-button(); } else { later-button.focus-button(); }
+                    } else if root.update-phase == 5 {
+                        if later-button.focused { retry-button.focus-button(); } else { later-button.focus-button(); }
+                    } else if root.update-phase == 3 {
+                        action-button.focus-button();
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+            Glass {
+                width: min(470px, parent.width - 32px);
+                height: max(210px, update-layout.preferred-height + 44px);
+                x: (parent.width - self.width) / 2;
+                y: max(16px, (parent.height - self.height) / 2);
+                border-radius: 28px;
+                background: Design.lightweight ? Design.panel : Design.surface.brighter(112%);
+                TouchArea { }
+                update-layout := VerticalLayout {
+                    padding: 22px; spacing: 14px;
+                    Text {
+                        text: root.update-phase == 4 ? "Mise à jour prête" : root.update-phase == 3 ? "Téléchargement de la mise à jour" : root.update-phase == 1 ? "Vérification des mises à jour" : root.update-phase == 5 ? "Mise à jour impossible" : "Nouvelle version disponible";
+                        color: root.foreground; font-size: 20px; font-weight: 600; wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.update-phase == 3 || root.update-phase == 4
+                            ? "SimulNavigator " + root.update-version + " est en cours d'installation. L'application va se fermer automatiquement, remplacer l'exécutable puis redémarrer avec la nouvelle version."
+                            : root.update-phase == 1
+                                ? "Recherche de la dernière version publiée sur GitHub…"
+                                : root.update-phase == 5
+                                    ? root.update-status
+                                    : "SimulNavigator " + root.update-version + " est disponible sur GitHub (version actuelle : " + root.update-current-version + "). Voulez-vous télécharger la dernière version ?";
+                        color: root.update-phase == 5 ? #f09090 : root.muted; font-size: 13px; wrap: word-wrap;
+                    }
+                    if root.update-phase == 3 || root.update-phase == 4: Rectangle {
+                        height: 8px; border-radius: 4px;
+                        background: Design.foreground.with-alpha(12%);
+                        Rectangle {
+                            height: parent.height;
+                            width: parent.width * clamp(root.update-progress, 0.0, 1.0);
+                            border-radius: 4px;
+                            background: @linear-gradient(90deg, Design.accent 0%, Design.halo-1 100%);
+                            animate width { duration: Design.lightweight ? 0ms : 120ms; easing: ease-out; }
+                        }
+                    }
+                    if root.update-progress-label != "" && (root.update-phase == 3 || root.update-phase == 4): Text {
+                        text: root.update-progress-label; color: root.muted; font-size: 11px; horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        later-button := Button {
+                            visible: root.update-phase == 2 || root.update-phase == 5;
+                            text: "Plus tard";
+                            accessible-label: "Plus tard";
+                            clicked => { root.update-dismiss(); }
+                        }
+                        action-button := Button {
+                            visible: root.update-phase == 2 || root.update-phase == 3;
+                            text: root.update-phase == 3 ? "Annuler le téléchargement" : "Télécharger et redémarrer";
+                            accessible-label: root.update-phase == 3 ? "Annuler le téléchargement" : "Télécharger la dernière version et redémarrer";
+                            primary: root.update-phase == 2;
+                            focus-requested: root.update-focus-applied == root.update-focus-seq && (root.update-phase == 2 || root.update-phase == 3);
+                            clicked => { if root.update-phase == 3 { root.update-cancel(); } else { root.update-download(); } }
+                        }
+                        retry-button := Button {
+                            visible: root.update-phase == 5;
+                            text: root.update-ready ? "Réessayer l'installation" : root.update-retry-download ? "Réessayer le téléchargement" : "Réessayer la vérification";
+                            primary: true;
+                            focus-requested: root.update-focus-applied == root.update-focus-seq && root.update-phase == 5;
+                            clicked => { if root.update-ready { root.update-install(); } else if root.update-retry-download { root.update-download(); } else { root.update-check(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Dialogue de catégorie : voile sombre sur toute la fenêtre, dialogue centré,
+    // boutons compacts de 30 px, « Créer » inactif si le champ est vide, Échap annule.
+    if root.category-dialog-open: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #030912aa;
+        TouchArea { clicked => { root.category-dialog-open = false; } }
+        dialog-keys := FocusScope {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.Escape { root.category-dialog-open = false; return accept; }
+                return reject;
+            }
+        Glass {
+            width: min(420px, parent.width - 32px); height: 182px;
+            x: (parent.width - self.width) / 2;
+            y: max(16px, (parent.height - self.height) / 2);
+            border-radius: 28px;
+            background: Design.lightweight ? Design.panel : Design.surface.brighter(112%);
+            TouchArea { }
+            VerticalLayout {
+                padding: 22px; spacing: 14px;
+                Text { text: root.category-dialog-group < 0 ? "Nouvelle catégorie" : "Renommer la catégorie"; color: root.foreground; font-size: 20px; font-weight: 600; overflow: elide; }
+                DesignLineEdit {
+                    text <=> root.category-dialog-name;
+                    placeholder-text: "Nom de la catégorie...";
+                    label: "Nom de la catégorie";
+                    focus-requested: root.category-dialog-open;
+                    accepted => {
+                        if root.category-dialog-name != "" {
+                            root.save-tab-group(root.category-dialog-group, root.category-dialog-name);
+                            root.category-dialog-name = "";
+                            root.category-dialog-open = false;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    Button { text: "Annuler"; clicked => { root.category-dialog-open = false; root.category-dialog-group = -1; root.category-dialog-name = ""; } }
+                    Button {
+                        text: root.category-dialog-group < 0 ? "Créer" : "Renommer";
+                        accessible-label: root.category-dialog-group < 0 ? "Créer la catégorie" : "Renommer la catégorie";
+                        primary: true;
+                        enabled: root.category-dialog-name != "";
+                        clicked => { root.save-tab-group(root.category-dialog-group, root.category-dialog-name); root.category-dialog-group = -1; root.category-dialog-name = ""; root.category-dialog-open = false; }
+                    }
+                }
+            }
+        }
         }
     }
 }

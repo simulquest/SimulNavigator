@@ -17,16 +17,17 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 slint = { version = "=1.15.1", default-features = false, features = ["std", "backend-winit", "renderer-skia", "raw-window-handle-06", "unstable-winit-030", "accessibility", "compat-1-2"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 url = "2"
 wry = { version = "0.57", features = ["devtools"] }
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows-core = "0.62"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 zeroize = "1"
-sha2 = "0.10"
-mailparse = "0.18"
-html2text = "0.17"
+rquickjs = "0.9"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 
 [build-dependencies]
@@ -37,5 +38,5 @@ slint-build = "=1.15.1"
 lto = true
 codegen-units = 1
 strip = true
-# Privilégier la vitesse des traitements UI/MIME plutôt que la taille de l'exécutable.
+# Privilégier la vitesse des traitements UI plutôt que la taille de l'exécutable.
 opt-level = 3

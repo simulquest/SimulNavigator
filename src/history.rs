@@ -1,6 +1,6 @@
 use crate::{search::is_allowed_navigation, storage};
 use serde::{Deserialize, Serialize};
-use std::{io, path::PathBuf};
+use std::{collections::HashSet, io, path::PathBuf};
 
 const MAX_ENTRIES: usize = 1000;
 
@@ -91,8 +91,23 @@ impl History {
         })
     }
 
-    pub fn recent(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.iter().take(6)
+    /// Activité récente sans doublons de site : seul le passage le plus récent
+    /// de chaque domaine est conservé (les entrées sont déjà triées du plus
+    /// récent au plus ancien).
+    pub fn recent_sites(&self, limit: usize) -> Vec<&Entry> {
+        let mut seen = HashSet::new();
+        let mut sites = Vec::new();
+        for entry in &self.entries {
+            let domain = crate::presentation::site_appearance(&entry.url).domain;
+            if domain.is_empty() || !seen.insert(domain) {
+                continue;
+            }
+            sites.push(entry);
+            if sites.len() >= limit {
+                break;
+            }
+        }
+        sites
     }
 
     #[cfg(test)]

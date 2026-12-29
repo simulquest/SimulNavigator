@@ -1,12 +1,14 @@
 import { ScrollView } from "std-widgets.slint";
 import { Design, DesignButton as Button, DesignLineEdit as LineEdit, Glass } from "design.slint";
 
-export struct SiteRow { title: string, url: string, domain: string, date: string, initial: string, brand: int, tint: color }
+export struct SiteRow { title: string, url: string, domain: string, date: string, initial: string, brand: int, tint: color, icon: image, has-icon: bool }
 
 component SiteLogo inherits Rectangle {
     in property <SiteRow> site;
-    border-radius: 16px;
-    background: root.site.brand == 0 ? root.site.tint.with-alpha(18%) : transparent;
+    in property <length> logo-radius: 12px;
+    in property <length> initial-size: 22px;
+    border-radius: root.logo-radius;
+    background: root.site.has-icon || root.site.brand != 0 ? transparent : root.site.tint.with-alpha(18%);
     private property <[image]> logos: [
         @image-url("icons/brands/gmail.svg"), @image-url("icons/brands/youtube.svg"),
         @image-url("icons/brands/spotify.svg"), @image-url("icons/brands/github.svg"),
@@ -15,43 +17,52 @@ component SiteLogo inherits Rectangle {
         @image-url("icons/brands/reddit.svg"), @image-url("icons/brands/google.svg"),
         @image-url("icons/brands/bing.svg"), @image-url("icons/brands/slint.svg")
     ];
-    if root.site.brand > 0: Image {
+    if root.site.has-icon: Image {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        source: root.site.icon;
+        image-fit: contain;
+    }
+    if !root.site.has-icon && root.site.brand > 0: Image {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         source: root.logos[clamp(root.site.brand - 1, 0, root.logos.length - 1)];
         image-fit: contain;
     }
-    if root.site.brand == 0: Text {
-        text: root.site.initial; color: root.site.tint; font-size: 22px; font-weight: 600;
+    if !root.site.has-icon && root.site.brand == 0: Text {
+        text: root.site.initial; color: root.site.tint; font-size: root.initial-size; font-weight: 600;
         horizontal-alignment: center; vertical-alignment: center;
     }
 }
 
-// Carte d'un site récent : ligne horizontale de la colonne de 520 px.
+// Carte compacte d'un site récent : grille de 3 colonnes dans la colonne de 520 px.
 component SiteCard inherits Glass {
     in property <SiteRow> site;
+    in property <length> row-radius: 20px;
     callback open;
-    border-radius: 20px;
-    border-color: keys.has-focus ? Design.accent : Design.foreground.with-alpha(14%);
-    background: touch.has-hover || keys.has-focus ? Design.hover.with-alpha(88%) : Design.lightweight ? Design.panel :
-        @linear-gradient(145deg, Design.foreground.with-alpha(11%) 0%, Design.foreground.with-alpha(3%) 100%);
-    animate background { duration: Design.lightweight ? 0ms : 160ms; }
+    border-radius: min(root.row-radius, 18px);
+    border-color: keys.has-focus ? Design.accent : Design.foreground.with-alpha(13%);
+    animate border-color { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    background: touch.pressed ? Design.accent.with-alpha(28%) : touch.has-hover || keys.has-focus ? Design.hover.with-alpha(88%) : Design.lightweight ? Design.panel :
+        @linear-gradient(145deg, Design.foreground.with-alpha(9%) 0%, Design.foreground.with-alpha(3%) 100%);
+    animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
     accessible-role: button;
     accessible-label: "Ouvrir " + root.site.url;
     accessible-action-default => { root.open(); }
     forward-focus: keys;
     SiteLogo {
         site: root.site;
-        width: 44px; height: 44px;
-        x: 16px; y: (parent.height - self.height) / 2;
+        logo-radius: 9px;
+        initial-size: 16px;
+        width: 30px; height: 30px;
+        x: 10px; y: (parent.height - self.height) / 2;
     }
     Text {
-        x: 76px; y: 16px; width: parent.width - 92px; height: 20px;
-        text: root.site.title; color: Design.foreground; font-size: 13px; font-weight: 600; overflow: elide;
+        x: 48px; y: 9px; width: parent.width - 58px; height: 16px;
+        text: root.site.title; color: Design.foreground; font-size: 12px; font-weight: 600; overflow: elide;
         accessible-role: none;
     }
     Text {
-        x: 76px; y: 40px; width: parent.width - 92px; height: 18px;
-        text: root.site.date; color: Design.muted; font-size: 11px; overflow: elide;
+        x: 48px; y: 26px; width: parent.width - 58px; height: 14px;
+        text: root.site.date; color: Design.muted; font-size: 10px; overflow: elide;
         accessible-role: none;
     }
     keys := FocusScope {
@@ -64,17 +75,23 @@ component SiteCard inherits Glass {
 }
 
 // Tuile de raccourci : carreau de verre 64 × 64, libellé dessous.
+// Le « × » n'apparaît qu'au survol, avec la même transition de 140 ms.
 component ShortcutTile inherits Rectangle {
     in property <SiteRow> site;
+    in property <length> tile-size: 64px;
+    in property <length> tile-radius: 22px;
     callback open;
     callback remove;
     Glass {
-        x: (parent.width - self.width) / 2; y: 0px; width: 64px; height: 64px;
-        border-radius: 22px;
-        border-color: keys.has-focus ? Design.accent : Design.foreground.with-alpha(14%);
-        background: touch.has-hover || keys.has-focus ? Design.hover.with-alpha(88%) : Design.lightweight ? Design.panel :
-            @linear-gradient(145deg, Design.foreground.with-alpha(12%) 0%, Design.foreground.with-alpha(3%) 100%);
-        animate background { duration: Design.lightweight ? 0ms : 160ms; }
+        x: (parent.width - self.width) / 2;
+        y: touch.has-hover || keys.has-focus ? -2px : 0px;
+        width: root.tile-size; height: root.tile-size;
+        border-radius: root.tile-radius;
+        border-color: keys.has-focus ? Design.accent : Design.foreground.with-alpha(13%);
+        animate border-color { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+        background: touch.pressed ? Design.accent.with-alpha(28%) : touch.has-hover || keys.has-focus ? Design.hover.with-alpha(88%) : Design.lightweight ? Design.panel :
+            @linear-gradient(145deg, Design.foreground.with-alpha(9%) 0%, Design.foreground.with-alpha(3%) 100%);
+        animate y, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
         SiteLogo {
             site: root.site;
             width: 40px; height: 40px;
@@ -98,10 +115,35 @@ component ShortcutTile inherits Rectangle {
         horizontal-alignment: center; overflow: elide;
         accessible-role: none;
     }
-    Button {
+    close-btn := Rectangle {
+        property <bool> show: touch.has-hover || keys.has-focus || close-keys.has-focus;
         x: parent.width - 26px; y: -6px; width: 24px; height: 24px;
-        text: "×"; accessible-label: "Supprimer " + root.site.title;
-        clicked => { root.remove(); }
+        border-radius: 12px;
+        border-width: close-keys.has-focus ? 1px : 0px;
+        border-color: Design.accent;
+        background: close-touch.has-hover ? Design.accent.with-alpha(35%) : Design.foreground.with-alpha(10%);
+        opacity: self.show ? 1 : 0;
+        animate opacity, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+        accessible-role: button;
+        accessible-label: "Supprimer " + root.site.title;
+        accessible-action-default => { if self.show { root.remove(); } }
+        forward-focus: close-keys;
+        Text {
+            text: "×"; color: Design.foreground; font-size: 14px;
+            horizontal-alignment: center; vertical-alignment: center;
+            accessible-role: none;
+        }
+        close-keys := FocusScope {
+            enabled: touch.has-hover;
+            key-pressed(event) => {
+                if event.text == "\n" || event.text == " " { root.remove(); return accept; }
+                return reject;
+            }
+        }
+        close-touch := TouchArea {
+            enabled: parent.show; mouse-cursor: pointer;
+            clicked => { close-keys.focus(); root.remove(); }
+        }
     }
 }
 
@@ -109,8 +151,16 @@ export component HomePanel inherits Rectangle {
     in property <string> greeting: "Bonjour.";
     in property <[SiteRow]> recent;
     in property <[SiteRow]> shortcuts;
+    in property <[int]> page-indices;
     in property <bool> history-enabled: true;
     in property <string> shortcut-status;
+    in property <bool> greeting-visible: true;
+    in property <string> greeting-text: "";
+    in property <bool> shortcuts-visible: true;
+    in property <bool> recent-visible: true;
+    in property <length> tile-radius: 22px;
+    in property <length> tile-size: 64px;
+    in property <length> recent-radius: 20px;
     callback open-url(string);
     callback delete-shortcut(string);
     callback add-shortcut(string, string) -> bool;
@@ -119,76 +169,140 @@ export component HomePanel inherits Rectangle {
     private property <string> new-url;
     // Pas de second AmbientBackground ici : celui de la fenêtre principale
     // couvre déjà toute la surface et un doublon découpait les halos en carrés.
+    private property <int> tile-columns: max(1, floor(min(760px, root.width - 32px) / 90px));
+    private property <int> shortcut-items: root.shortcuts.length + 1;
+    private property <int> shortcut-pages: max(1, ceil(root.shortcut-items / root.tile-columns));
+    private property <int> current-page: 0;
+    changed shortcut-pages => {
+        if root.current-page >= root.shortcut-pages { root.current-page = max(0, root.shortcut-pages - 1); }
+    }
+    // Colonne centrée en VerticalLayout (structure de la maquette) : salutation,
+    // slogan, rangées de raccourcis centrées, puis la liste de 520 px.
     scroll := ScrollView {
         width: parent.width; height: parent.height;
         viewport-width: self.visible-width;
-        viewport-height: content.height;
-        content := Rectangle {
+        viewport-height: column.preferred-height;
+        column := VerticalLayout {
             width: scroll.visible-width;
-            private property <length> column-width: min(760px, self.width - 32px);
-            private property <length> column-x: (self.width - self.column-width) / 2;
-            private property <length> recent-width: min(520px, self.column-width);
-            private property <length> recent-x: (self.width - self.recent-width) / 2;
-            private property <int> tile-columns: max(1, floor((self.column-width + 30px) / 94px));
-            private property <length> tiles-height: ceil((root.shortcuts.length + 1) / self.tile-columns) * 104px;
-            private property <length> recent-height: root.recent.length == 0 ? 72px : root.recent.length * 84px + (root.recent.length - 1) * 12px;
-            height: 168px + self.tiles-height + 52px + self.recent-height + 32px;
-            Text {
-                x: content.column-x; y: 36px; width: content.column-width; height: 56px;
-                text: root.greeting; color: Design.foreground; font-size: 46px; font-weight: 200;
+            alignment: start;
+            padding-top: 36px;
+            padding-bottom: 32px;
+            if root.greeting-visible: Text {
+                text: root.greeting-text != "" ? root.greeting-text : root.greeting; color: Design.foreground; font-size: 44px; font-weight: 200;
                 horizontal-alignment: center; overflow: elide;
                 accessible-role: none;
             }
+            Rectangle { height: root.greeting-visible ? 10px : 0px; }
             Text {
-                x: content.column-x; y: 98px; width: content.column-width; height: 28px;
                 text: "Explorez plus loin."; color: Design.accent; font-size: 20px; font-weight: 300;
                 horizontal-alignment: center; overflow: elide;
             }
-            Text {
-                x: content.column-x; y: 140px; width: content.column-width; height: 18px;
-                text: "Raccourcis"; color: Design.muted; font-size: 12px;
-                horizontal-alignment: center; overflow: elide;
-                accessible-role: none;
+            if root.shortcuts-visible: shortcuts-area := Rectangle {
+                height: 42px + 96px + (root.shortcut-pages > 1 ? 26px : 0px);
+                clip: true;
+                property <length> page-width: self.width;
+                track := Rectangle {
+                    x: -root.current-page * shortcuts-area.page-width;
+                    y: 0px;
+                    width: shortcuts-area.page-width * root.shortcut-pages;
+                    height: 42px + 96px;
+                    animate x { duration: Design.lightweight ? 0ms : 220ms; easing: ease-out; }
+                    for site[index] in root.shortcuts: ShortcutTile {
+                        width: 90px; height: 96px;
+                        x: floor(index / root.tile-columns) * shortcuts-area.page-width + (shortcuts-area.page-width - min(root.tile-columns, root.shortcut-items - floor(index / root.tile-columns) * root.tile-columns) * 90px) / 2 + mod(index, root.tile-columns) * 90px;
+                        y: 42px;
+                        site: site;
+                        tile-size: root.tile-size;
+                        tile-radius: root.tile-radius;
+                        open => { root.open-url(site.url); }
+                        remove => { root.delete-shortcut(site.url); }
+                    }
+                    Rectangle {
+                        x: floor(root.shortcuts.length / root.tile-columns) * shortcuts-area.page-width + (shortcuts-area.page-width - min(root.tile-columns, root.shortcut-items - floor(root.shortcuts.length / root.tile-columns) * root.tile-columns) * 90px) / 2 + mod(root.shortcuts.length, root.tile-columns) * 90px;
+                        y: 42px;
+                        width: 90px; height: 96px;
+                        Glass {
+                            x: (parent.width - root.tile-size) / 2;
+                            y: add-touch.has-hover || add-keys.has-focus ? -2px : 0px;
+                            width: root.tile-size; height: root.tile-size;
+                            border-radius: root.tile-radius;
+                            border-color: add-keys.has-focus ? Design.accent : Design.foreground.with-alpha(13%);
+                            animate border-color { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+                            background: add-touch.pressed ? Design.accent.with-alpha(28%) : add-touch.has-hover || add-keys.has-focus ? Design.hover.with-alpha(88%) : Design.lightweight ? Design.panel :
+                                @linear-gradient(145deg, Design.foreground.with-alpha(9%) 0%, Design.foreground.with-alpha(3%) 100%);
+                            animate y, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+                            Text {
+                                text: "+"; color: Design.accent; font-size: 24px; font-weight: 300;
+                                horizontal-alignment: center; vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            accessible-role: button;
+                            accessible-label: "Ajouter un raccourci";
+                            accessible-action-default => { add-keys.focus(); root.editing = true; }
+                            forward-focus: add-keys;
+                            add-keys := FocusScope {
+                                key-pressed(event) => {
+                                    if event.text == "\n" || event.text == " " { root.editing = true; return accept; }
+                                    return reject;
+                                }
+                            }
+                            add-touch := TouchArea { mouse-cursor: pointer; clicked => { add-keys.focus(); root.editing = true; } }
+                        }
+                        Text {
+                            y: 70px; width: parent.width; height: 16px;
+                            text: "Ajouter"; color: Design.muted; font-size: 12px;
+                            horizontal-alignment: center; overflow: elide;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                if root.shortcut-pages > 1: Rectangle {
+                    x: 0px; y: 42px + 96px + 6px; width: parent.width; height: 16px;
+                    for page in root.page-indices: Rectangle {
+                        visible: page < root.shortcut-pages;
+                        x: (parent.width - (root.shortcut-pages * 12px + max(0, root.shortcut-pages - 1) * 6px + 10px)) / 2 + page * 18px + (page > root.current-page ? 10px : 0px);
+                        y: 4px;
+                        width: page == root.current-page ? 22px : 12px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: page == root.current-page ? Design.accent : Design.foreground.with-alpha(22%);
+                        animate width, x, background { duration: Design.lightweight ? 0ms : 160ms; easing: ease-out; }
+                        accessible-role: button;
+                        accessible-label: "Page " + (page + 1) + " sur " + root.shortcut-pages + " des raccourcis";
+                        accessible-action-default => { root.current-page = page; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.current-page = page; } }
+                    }
+                }
             }
-            for site[index] in root.shortcuts: ShortcutTile {
-                width: 94px; height: 96px;
-                x: content.column-x + mod(index, content.tile-columns) * 94px;
-                y: 164px + floor(index / content.tile-columns) * 104px;
-                site: site;
-                open => { root.open-url(site.url); }
-                remove => { root.delete-shortcut(site.url); }
-            }
-            Button {
-                width: 64px; height: 64px;
-                x: content.column-x + mod(root.shortcuts.length, content.tile-columns) * 94px + 15px;
-                y: 164px + floor(root.shortcuts.length / content.tile-columns) * 104px;
-                text: "+"; accessible-label: "Ajouter un raccourci";
-                clicked => { root.editing = true; }
-            }
-            Text {
-                y: 164px + floor(root.shortcuts.length / content.tile-columns) * 104px + 70px;
-                x: content.column-x + mod(root.shortcuts.length, content.tile-columns) * 94px;
-                width: 94px; height: 16px;
-                text: "Ajouter"; color: Design.muted; font-size: 12px;
-                horizontal-alignment: center; overflow: elide;
-                accessible-role: none;
-            }
-            Text {
-                x: content.recent-x; y: 168px + content.tiles-height + 20px; width: content.recent-width; height: 20px;
-                text: "Activité récente"; color: Design.foreground; font-size: 16px; font-weight: 600;
-                horizontal-alignment: center; overflow: elide;
-                accessible-role: none;
-            }
-            if root.recent.length == 0: Glass {
-                x: content.recent-x; y: 168px + content.tiles-height + 52px; width: content.recent-width; height: 72px;
-                border-radius: 20px;
-                Text { x: 18px; width: parent.width - 36px; height: parent.height; text: root.history-enabled ? "Vos prochaines visites apparaîtront ici." : "Historique en pause. Aucune nouvelle visite enregistrée."; color: Design.muted; wrap: word-wrap; vertical-alignment: center; horizontal-alignment: center; }
-            }
-            for site[index] in root.recent: SiteCard {
-                x: content.recent-x; width: content.recent-width; height: 84px;
-                y: 168px + content.tiles-height + 52px + index * 96px;
-                site: site;
-                open => { root.open-url(site.url); }
+            if root.recent-visible: Rectangle { height: root.shortcuts-visible ? 20px : 42px; }
+            if root.recent-visible: HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    width: min(520px, scroll.visible-width - 32px);
+                    spacing: 10px;
+                    Text { text: "Activité récente"; color: Design.muted; font-size: 14px; overflow: elide; accessible-role: none; }
+                    if root.recent.length == 0: Glass {
+                        height: 56px;
+                        border-radius: root.recent-radius;
+                        Text { x: 18px; width: parent.width - 36px; height: parent.height; text: root.history-enabled ? "Aucune visite récente." : "Historique en pause. Aucune nouvelle visite enregistrée."; color: Design.muted; wrap: word-wrap; vertical-alignment: center; horizontal-alignment: center; }
+                    }
+                    if root.recent.length > 0: recent-grid := Rectangle {
+                        height: ceil(root.recent.length / 3) * (54px + 12px) - 12px;
+                        property <int> columns: 3;
+                        property <length> gap: 12px;
+                        property <length> card-width: (self.width - self.gap * (self.columns - 1)) / self.columns;
+                        property <length> card-height: 54px;
+                        for site[index] in root.recent: SiteCard {
+                            width: recent-grid.card-width;
+                            height: recent-grid.card-height;
+                            x: (recent-grid.width - (min(recent-grid.columns, root.recent.length - floor(index / recent-grid.columns) * recent-grid.columns) * (recent-grid.card-width + recent-grid.gap) - recent-grid.gap)) / 2 + mod(index, recent-grid.columns) * (recent-grid.card-width + recent-grid.gap);
+                            y: floor(index / recent-grid.columns) * (recent-grid.card-height + recent-grid.gap);
+                            site: site;
+                            row-radius: root.recent-radius;
+                            open => { root.open-url(site.url); }
+                        }
+                    }
+                }
             }
         }
     }
@@ -202,11 +316,18 @@ export component HomePanel inherits Rectangle {
             border-radius: 28px;
             background: Design.lightweight ? Design.panel : Design.surface.brighter(112%);
             TouchArea { }
+            dialog-keys := FocusScope {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                key-pressed(event) => {
+                    if event.text == Key.Escape { root.editing = false; return accept; }
+                    return reject;
+                }
             VerticalLayout {
+                width: parent.width; height: parent.height;
                 padding: 24px; spacing: 12px;
                 Text { text: "Ajouter un raccourci"; color: Design.foreground; font-size: 20px; font-weight: 600; }
                 LineEdit { text <=> root.new-name; placeholder-text: "Nom du site (facultatif)"; label: "Nom du raccourci"; }
-                LineEdit { text <=> root.new-url; placeholder-text: "https://exemple.com"; label: "Adresse du raccourci"; }
+                LineEdit { text <=> root.new-url; placeholder-text: "https://exemple.com"; label: "Adresse du raccourci"; accepted => { if root.new-url != "" && root.add-shortcut(root.new-name, root.new-url) { root.editing = false; root.new-name = ""; root.new-url = ""; } } }
                 Text { text: root.shortcut-status; color: Design.accent; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 10px;
@@ -217,6 +338,7 @@ export component HomePanel inherits Rectangle {
                     }
                 }
 
+            }
             }
         }
     }

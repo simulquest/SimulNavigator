@@ -1,0 +1,318 @@
+import { Design } from "design.slint";
+
+// Éléments graphiques communs de la page Réglages. Les contrôles restent
+// pilotés par les propriétés et callbacks historiques de BrowserWindow.
+
+export component SettingsNavItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    in property <bool> focus-requested: false;
+    changed focus-requested => { if root.focus-requested { keys.focus(); } }
+    callback clicked;
+    height: 40px;
+    vertical-stretch: 0;
+    border-radius: 14px;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: Design.accent;
+    background: root.selected ? Design.accent.with-alpha(18%) : nav-touch.has-hover || keys.has-focus ? Design.foreground.with-alpha(7%) : transparent;
+    animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { nav-touch.clicked(); } }
+    forward-focus: keys;
+    Text {
+        x: 14px; y: 0px;
+        width: parent.width - 28px; height: parent.height;
+        text: root.text;
+        color: root.selected ? Design.accent : Design.foreground;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == "\n" || event.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    nav-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.clicked(); }
+    }
+}
+
+export component SettingsCard inherits Rectangle {
+    height: card-layout.preferred-height;
+    vertical-stretch: 0;
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: Design.foreground.with-alpha(11%);
+    background: Design.lightweight ? Design.foreground.with-alpha(4%) : Design.foreground.with-alpha(5%);
+    card-layout := VerticalLayout {
+        @children
+    }
+}
+
+export component SettingsDivider inherits Rectangle {
+    height: 1px;
+    vertical-stretch: 0;
+    background: transparent;
+    Rectangle {
+        x: 16px; y: 0px;
+        width: parent.width - 32px; height: 1px;
+        background: Design.foreground.with-alpha(8%);
+        accessible-role: none;
+    }
+}
+
+export component SettingsRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description: "";
+    in property <bool> highlighted: false;
+    in property <bool> enabled: true;
+    height: root.description != "" ? 68px : 58px;
+    vertical-stretch: 0;
+    background: root.highlighted ? Design.accent.with-alpha(14%) : row-touch.has-hover ? Design.foreground.with-alpha(3%) : transparent;
+    animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    opacity: root.enabled ? 1 : 0.45;
+    row-touch := TouchArea { }
+    HorizontalLayout {
+        x: 0px; y: 0px;
+        width: parent.width; height: parent.height;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.label;
+                color: Design.foreground;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.description != "": Text {
+                text: root.description;
+                color: Design.muted;
+                font-size: 11px;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 0px;
+            horizontal-stretch: 0;
+            @children
+        }
+    }
+}
+
+export component SettingsPill inherits Rectangle {
+    in property <string> text;
+    in property <string> a11y-label: "";
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    in property <bool> focus-requested: false;
+    in property <length> pill-height: 30px;
+    changed focus-requested => { if root.focus-requested { keys.focus(); } }
+    callback clicked;
+    min-width: max(30px, label.preferred-width + 28px);
+    height: root.pill-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: keys.has-focus ? Design.accent : root.primary ? Design.accent.with-alpha(55%) : Design.foreground.with-alpha(16%);
+    background: root.primary ? (pill-touch.pressed ? Design.accent.with-alpha(35%) : Design.accent.with-alpha(16%)) : pill-touch.pressed ? Design.accent.with-alpha(32%) : pill-touch.has-hover || keys.has-focus ? Design.accent.with-alpha(14%) : Design.foreground.with-alpha(4%);
+    animate border-color, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.a11y-label != "" ? root.a11y-label : root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { pill-touch.clicked(); } }
+    forward-focus: keys;
+    label := Text {
+        x: 14px; y: 0px;
+        width: parent.width - 28px; height: parent.height;
+        text: root.text;
+        color: root.enabled && root.primary ? Design.accent : Design.foreground;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == "\n" || event.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    pill-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.clicked(); }
+    }
+}
+
+export component SettingsValuePill inherits Rectangle {
+    in property <string> text;
+    in property <length> value-width: 130px;
+    width: root.value-width;
+    height: 30px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: Design.foreground.with-alpha(15%);
+    background: Design.foreground.with-alpha(4%);
+    Text {
+        x: 12px; y: 0px;
+        width: parent.width - 24px; height: parent.height;
+        text: root.text;
+        color: Design.foreground;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-label: root.text;
+    }
+}
+
+export component SettingsSwitch inherits Rectangle {
+    in property <bool> checked: false;
+    in property <string> label: "";
+    in property <bool> enabled: true;
+    in property <bool> highlighted: false;
+    in property <bool> focus-requested: false;
+    changed focus-requested => { if root.focus-requested { keys.focus(); } }
+    callback toggled(bool);
+    width: 46px;
+    height: 26px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: keys.has-focus ? Design.accent : root.highlighted ? Design.accent.with-alpha(70%) : transparent;
+    background: root.checked ? Design.accent : Design.foreground.with-alpha(16%);
+    animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.toggle(); }
+    forward-focus: keys;
+    function toggle() {
+        if (root.enabled) { root.toggled(!root.checked); }
+    }
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        width: 20px; height: 20px;
+        border-radius: 10px;
+        background: root.checked ? Design.surface : Design.foreground;
+        animate x { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == "\n" || event.text == " ") { root.toggle(); return accept; }
+            return reject;
+        }
+    }
+    toggle-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.toggle(); }
+    }
+}
+
+export component SettingsSwatch inherits Rectangle {
+    in property <color> swatch;
+    in property <bool> selected: false;
+    in property <string> label: "";
+    in property <bool> focus-requested: false;
+    changed focus-requested => { if root.focus-requested { keys.focus(); } }
+    callback clicked;
+    width: 28px; height: 28px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 14px;
+    background: root.swatch;
+    border-width: 2px;
+    border-color: root.selected || keys.has-focus ? Design.foreground.with-alpha(90%) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { swatch-touch.clicked(); }
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == "\n" || event.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    swatch-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { keys.focus(); root.clicked(); }
+    }
+}
+
+export component SettingsKeyField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label: "";
+    in property <string> placeholder-text: "";
+    in property <bool> enabled: true;
+    in property <bool> focus-requested: false;
+    changed focus-requested => { if root.focus-requested { input.focus(); } }
+    width: 150px;
+    height: 30px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: input.has-focus ? Design.accent : Design.foreground.with-alpha(16%);
+    background: Design.foreground.with-alpha(4%);
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: root.text;
+    accessible-action-set-value(value) => { if root.enabled { root.text = value; } }
+    forward-focus: input;
+    if input.text == "": Text {
+        x: 12px; y: 0px;
+        width: parent.width - 24px; height: parent.height;
+        text: root.placeholder-text;
+        color: Design.muted;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    input := TextInput {
+        x: 12px; y: 0px;
+        width: parent.width - 24px; height: parent.height;
+        enabled: root.enabled;
+        color: Design.foreground;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        single-line: true;
+        selection-background-color: Design.accent;
+        selection-foreground-color: Design.surface;
+        accessible-role: none;
+    }
+}

@@ -1,5 +1,49 @@
 # SimulNavigator 0.4.3 — Plan d’implémentation et validation
 
+## Mise à jour automatique (updater)
+
+- [x] `src/updater.rs` : interrogation de `releases/latest` sur GitHub en HTTPS (thread d’arrière-plan, redirections contrôlées, délais bornés), comparaison numérique des versions avec pré-versions (`v0.4.3-beta` < `v0.4.3`), lecture de l’asset `SimulNavigator.exe` et de son `digest` SHA-256 GitHub.
+- [x] Téléchargement en streaming avec progression, limite de taille, vérification de la taille et du SHA-256, écriture `.part` puis renommage, annulation par `AtomicBool`, nettoyage des fichiers temporaires et des anciens exécutables `.old`.
+- [x] Installation par script PowerShell détaché (`-WindowStyle Hidden`, `CREATE_NO_WINDOW`) qui attend la fin du PID, sauvegarde l’exécutable en `.old`, le remplace, relance la nouvelle version puis nettoie ; vérification préalable du dossier modifiable et signalement des échecs.
+- [x] Intégration `main.rs` : vérification silencieuse différée au démarrage (sautée sur profil isolé sauf `SIMUL_NAVIGATOR_UPDATE_API`), polling UI par `Timer` 80 ms via `UpdateShared`, fermeture propre de la boucle Slint avant sauvegarde, `update_installing` contre les doubles installations.
+- [x] `src/ui/browser.slint` : ligne **Settings → Général → Mises à jour** (vérifier / mettre à jour / réessayer installation ou téléchargement), dialogue modal français avec phases vérification, disponible, téléchargement annulable, installation/redémarrage et erreur, focus initial sur l’action principale, Tab piégé dans le dialogue et Échap hors téléchargement/installation ; WebView2 masquée quand le dialogue est ouvert.
+- [x] `src/settings_search.rs` : cible « mises-a-jour » et test de recherche « mise à jour » / « update » ; `sha2 = "0.10"` ré-ajouté dans `Cargo.toml`.
+- [x] Tests unitaires `updater.rs` (comparaison de versions, parsing release/digest, API mockée 200/403/URL non sécurisée, téléchargement SHA-256/taille/annulation/nettoyage) validés dans un harnais Linux isolé ; `cargo xwin check`, `cargo fmt --check` et Clippy sur les fichiers modifiés réussis localement.
+- [ ] Validation Windows : vérification GitHub réelle, dialogue, téléchargement + empreinte, remplacement de l’exécutable et relance ; contrôle visuel clavier/souris du dialogue et du thème clair.
+
+## Glisser-déposer de fichiers dans la fenêtre
+
+- [x] Dépôt sur l’interface Slint (barre, accueil, panneaux) : `WindowEvent::DroppedFile`/`HoveredFile` de winit, regroupement des fichiers d’un même dépôt puis ouverture du premier via `Browser::search` (validation `resolve_target`, même chemin que la saisie) et des suivants en onglets d’arrière-plan.
+- [x] Dépôt sur la page WebView2 sans zone de dépôt HTML : interception de `NewWindowRequested` pour les URL `file:` (`search::is_local_file_url`) et ouverture dans l’onglet actif ; `AllowExternalDrop` reste actif et le drop HTML des sites (`<input type="file">`, zones de dépôt) n’est pas modifié.
+- [x] Test unitaire `recognizes_local_file_urls_from_drops` dans `src/search.rs`.
+- [x] `cargo fmt --check`, `git diff --check` et compilation Windows (`cargo xwin check`) réussis localement.
+- [x] Compilation release Windows x64 (`cargo xwin build --target x86_64-pc-windows-msvc --locked --release`) et copie de `SimulNavigator.exe` : SHA-256 `7d1af875c6448e317de3b091cdb1d2b827e4fb6d5aa5e6e3e7811b37d80e7440` (36 228 608 octets).
+- [ ] Contrôle manuel Windows : dépôt d’un PDF/texte sur la barre et sur une page, dépôt sur un `<input type="file">` et une zone de dépôt web, dépôt multiple, fichier non affichable (erreur affichée).
+
+## Suppression complète de l’onglet Email
+
+- [x] Suppression de toute la fonctionnalité Email : `src/email_*.rs`, `src/ui/email.slint`, `src/ui/icons/mail.svg`, `docs/gmail-setup.md`, `diagnostics/test-email.ps1`, `diagnostics/email-test-results.json` et `diagnostics/restyle-email.png`.
+- [x] Nettoyage de l’interface et du code : onglet et panneau Email retirés de `browser.slint`, module et contrôleur Email retirés de `main.rs`, bornes d’onglets ramenées à `0..4`, callbacks et références supprimés.
+- [x] Dépendances `mailparse`, `html2text` et `sha2` (devenue inutile) retirées de `Cargo.toml` et `Cargo.lock`.
+- [x] Documentation et diagnostics mis à jour (`README.md`, `docs/interface-slint.md`, `docs/adblock.md`, `diagnostics/test-restyle.ps1` et rapports historiques).
+- [x] `cargo fmt --check`, `git diff --check`, Clippy Windows strict et compilation des tests réussis localement.
+- [x] Compilation release Windows x64 (`cargo xwin build --locked --release`) et copie de `SimulNavigator.exe` : SHA-256 `65a89f2be139ba68e5d32a7acdc9020c36ae399c7b10c20e65d3d1ec018cd5d7` (31 136 768 octets).
+
+## Catégories et barre de navigation
+
+- [x] Capsule de navigation droite réajustée après le retrait d’Email : 182 px (216 px avec le bouton Markdown), sans espace vide.
+- [x] Les boutons renommer/supprimer d’une catégorie ne s’affichent qu’au survol ou au focus clavier.
+- [x] La catégorie par défaut « Sans catégorie » peut être renommée et supprimée comme les autres (déplacement de ses onglets vers la première autre catégorie) ; modal de création avec sentinelle `-1`, persistance du nom et de l’état masqué.
+- [x] `cargo fmt --check`, `git diff --check`, Clippy Windows strict et compilation release réussis.
+
+
+## Barre de recherche intégrée à la page
+
+- [x] **Ctrl+F** n’ouvre plus de fenêtre Slint séparée (`src/ui/find.slint`, `FindWindow`, `find-page`/`find-result` supprimés) : une barre de recherche est injectée directement dans le document WebView (`src/find.rs`, `src/find.js`), isolée dans un Shadow DOM pour ne pas subir les styles du site.
+- [x] **Fonctionnalités** : champ de saisie, compteur `n / total` (`Aucun` sans résultat), surbrillance de toutes les occurrences (CSS Custom Highlight API), occurrence active prioritaire, boutons précédent/suivant/fermer, **Entrée** / **Maj+Entrée**, **Échap**, défilement de la page et des conteneurs internes conservé. La barre suit le thème actif (clair/sombre, six palettes, thème personnalisé et mode Interface légère).
+- [x] Textes mis à jour dans le README et `docs/interface-slint.md` ; `cargo fmt --check`, `cargo xwin clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings` et vérification de syntaxe/logique du script (`node --check`, harnais JS) réussis localement.
+- [ ] Contrôle visuel Windows et validation des tests d’interface (Ctrl+F sur une page réelle, thèmes clair/sombre, Interface légère).
+
 ## Actions compactes et accès micro des applications de bureau (0.4.3)
 
 - [x] **Historique** : l’action « Ouvrir » de chaque ligne est remplacée par un bouton d’icône seul `NavButton` 30 × 30 (`icons/open.svg`), identique pour toutes les lignes et aligné à l’extrémité droite grâce au texte extensible ; le libellé accessible « Ouvrir <adresse> » et l’activation clavier sont conservés.
@@ -50,7 +94,7 @@
 - [x] **Accueil** : colonne centrée, salutation 46 px en graisse 200, tuiles de raccourcis 64 × 64 (rayon 22, espace 30, libellé dessous), liste récente de 520 px en cartes de rayon 20 espacées de 12 px, dialogue d’ajout et défilement conservés.
 - [x] **Historique et téléchargements** : colonne centrée de 760 px, titres 34 px en graisse 200, cartes de verre de rayon 20, barre de progression de 4 px en dégradé.
 - [x] **Réglages** : colonne centrée de 760 px, sections en capsules, chaque option dans une carte translucide avec interrupteur à droite ; sélecteur de thème et thème personnalisé conservés.
-- [x] **Finitions** : email, assistant, recherche dans la page et identifiants habillés avec les mêmes composants de verre ; aperçus d’onglets et suggestions arrondis.
+- [x] **Finitions** : assistant, recherche dans la page et identifiants habillés avec les mêmes composants de verre ; aperçus d’onglets et suggestions arrondis.
 - [ ] Contrôle visuel manuel à 640 × 420, en thème clair et au clavier (voir §6).
 
 Les cases cochées indiquent les travaux réalisés. Les contrôles manuels restant à effectuer sont distingués des tests automatisés.
@@ -86,13 +130,11 @@ Les cases cochées indiquent les travaux réalisés. Les contrôles manuels rest
 - [x] Tester les métadonnées et la navigation en arrière-plan. Vérifier sous Windows avec deux pages locales sans cache : A → B → A, une requête par page, puis fermeture de B sans recharger A.
 - [ ] Contrôle manuel : formulaire non envoyé, position de défilement, vidéo en arrière-plan et bascule du réglage en cours de session.
 
-## 4. Mini lecteur
+## 4. Mini lecteur (retiré le 25/12/2026)
 
-- [x] Détecter les URL locales et les éléments HTML5 du document principal. Échanger des états bornés via `SIMULMEDIA:` et des commandes prédéfinies.
-- [x] Réserver 64 px sous la page pour la lecture/pause, la position, le volume, le mode muet, la vitesse, le plein écran et le masquage.
-- [x] Tester les extensions, les messages et les commandes dans `src/media.rs`.
-- [x] Vérifier sur un fichier local `Vidéo locale.mp4` : titre, affichage des commandes, vitesse 1,25×, sourdine, lecture, pause et fermeture du mini lecteur. Vérifier au retour que l’onglet précédent est rechargé lorsque la persistance est désactivée.
-- [ ] Contrôle manuel : déplacer les curseurs de position et de volume pendant la lecture, essayer le plein écran et F11, puis une vidéo HTML5 en ligne.
+Le mini lecteur vidéo/audio a été retiré à la demande de l’utilisateur ; seules
+les autorisations micro/caméra/capture et la détection des fichiers médias locaux
+sont conservées.
 
 ## 5. Aperçus au survol
 

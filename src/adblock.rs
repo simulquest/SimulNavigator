@@ -51,7 +51,8 @@ use crate::BrowserWindow;
 /// `v3` : règles personnalisées éventuellement intégrées au moteur (phase 2).
 /// `v4` : uBlock filters en permission « trusted » (scriptlets YouTube).
 /// `v5` : Quick fixes/Unbreak de confiance par défaut + conditionnels uBO prétraités.
-const ENGINE_CACHE_FILE: &str = "engine-adblock-0.14.0-v5.dat";
+/// `v6` : ressources scriptlets Brave valides + globale `scriptletGlobals` injectée.
+const ENGINE_CACHE_FILE: &str = "engine-adblock-0.14.0-v6.dat";
 const META_FILE: &str = "meta.json";
 const MAX_LIST_BYTES: u64 = 16 * 1024 * 1024;
 const USER_AGENT: &str = "SimulNavigator/0.1 (listes de filtrage)";
@@ -106,10 +107,12 @@ const CATALOG: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Ressources scriptlets/`$redirect` pré-générées (projet brave-rust, même stack),
-/// téléchargées à l'exécution comme les listes (jamais embarquées dans le binaire).
+/// Ressources scriptlets/`$redirect` pré-générées du dépôt Brave `adblock-rust`
+/// (même version que le crate, MPL-2.0), téléchargées à l'exécution comme les
+/// listes (jamais embarquées dans le binaire). Sans ce fichier, toutes les règles
+/// `+js(...)` (dont celles de YouTube) sont silencieusement inertes.
 const RESOURCES_URL: &str =
-    "https://raw.githubusercontent.com/normal88/brave-rust/main/assets/resources.json";
+    "https://raw.githubusercontent.com/brave/adblock-rust/v0.14.0/data/brave/brave-resources.json";
 const RESOURCES_FILE: &str = "resources.json";
 const MAX_RESOURCES_BYTES: u64 = 10 * 1024 * 1024;
 
@@ -278,13 +281,24 @@ fn normalize_entry(entry: &str) -> String {
 
 /// Un site est en allowlist si son hôte égale l'entrée ou est un de ses sous-domaines.
 fn allowlisted(top_url: &str, entries: &[String]) -> bool {
+    if entries.is_empty() {
+        return false;
+    }
     let host = host_of(top_url).to_ascii_lowercase();
     if host.is_empty() {
         return false;
     }
     entries.iter().any(|entry| {
         let entry = normalize_entry(entry);
-        !entry.is_empty() && (host == entry || host.ends_with(&format!(".{entry}")))
+        if entry.is_empty() {
+            return false;
+        }
+        if host == entry {
+            return true;
+        }
+        host.len() > entry.len()
+            && host.ends_with(entry.as_str())
+            && host.as_bytes()[host.len() - entry.len() - 1] == b'.'
     })
 }
 
@@ -465,7 +479,7 @@ if(document.documentElement)add();\
 else new MutationObserver(function(m,o){{if(document.documentElement){{o.disconnect();add();}}}}).observe(document,{{childList:true}});}}\
 {}\
 {}\
-try{{\n{}\n}}catch(e){{}}}})();",
+try{{\nvar scriptletGlobals={{}};\n{}\n}}catch(e){{}}}})();",
         encode(&host),
         encode(&css),
         procedural,
@@ -647,7 +661,13 @@ fn decode_data_url(url: &str) -> Option<(String, Vec<u8>)> {
     ))
 }
 
+fn source_info(url: &str) -> Option<(String, String)> {
+    adblock::url_parser::parse_url(url)
+        .map(|parsed| (parsed.hostname().to_owned(), parsed.domain().to_owned()))
+}
+
 /// Décision pure (testable sans COM) : `None` = laisser passer.
+#[cfg(test)]
 fn decide(
     engine: &Engine,
     aggressive: bool,
@@ -656,11 +676,46 @@ fn decide(
     ctx: i32,
     method: &str,
 ) -> Option<Verdict> {
+    let source = source_info(top_url);
+    decide_preparsed(
+        engine,
+        aggressive,
+        top_url,
+        source.as_ref(),
+        uri,
+        ctx,
+        method,
+    )
+}
+
+/// Variante optimisée pour l'interception réseau : l'hôte et le domaine de la
+/// page (résolution de suffixe public) sont calculés une fois par navigation au
+/// lieu d'être re-parsés pour chaque ressource de la page.
+fn decide_preparsed(
+    engine: &Engine,
+    aggressive: bool,
+    top_url: &str,
+    source: Option<&(String, String)>,
+    uri: &str,
+    ctx: i32,
+    method: &str,
+) -> Option<Verdict> {
     if !top_url.starts_with("http") || uri == top_url {
         return None; // jamais le document principal de la page courante
     }
-    let request = Request::new(uri, top_url, request_type(ctx), method).ok()?;
-    let third_party = request.is_third_party;
+    let parsed = adblock::url_parser::parse_url(uri)?;
+    let (source_hostname, third_party) = match source {
+        Some((hostname, domain)) => (hostname.as_str(), domain != parsed.domain()),
+        None => ("", true),
+    };
+    let request = Request::new_preparsed(
+        &parsed.url,
+        parsed.hostname(),
+        source_hostname,
+        request_type(ctx),
+        third_party,
+        method,
+    );
     let result = engine.check_network_request(&request);
     if !result.should_block() {
         return None;
@@ -973,16 +1028,35 @@ fn load_meta(path: &Path) -> HashMap<String, ListMeta> {
 /// dossier de données : `adblock/adblock.log`, indispensable sur la machine cible
 /// où l'application n'a pas de console en release.
 fn write_log(directory: &Path, message: &str) {
-    if fs::create_dir_all(directory).is_err() {
+    use std::io::BufWriter;
+    use std::sync::{Mutex, OnceLock};
+    // Handle tamponné conservé ouvert : ouvrir/fermer le journal pour chaque
+    // requête bloquée coûtait plusieurs appels système sur le thread UI.
+    static LOG: OnceLock<Mutex<Option<(PathBuf, BufWriter<fs::File>, u32)>>> = OnceLock::new();
+    let Ok(mut guard) = LOG.get_or_init(|| Mutex::new(None)).lock() else {
         return;
-    }
-    if let Ok(mut file) = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(directory.join("adblock.log"))
+    };
+    let path = directory.join("adblock.log");
+    if guard
+        .as_ref()
+        .is_none_or(|(open_path, _, _)| open_path != &path)
     {
+        if fs::create_dir_all(directory).is_err() {
+            return;
+        }
+        match fs::OpenOptions::new().create(true).append(true).open(&path) {
+            Ok(file) => *guard = Some((path, BufWriter::new(file), 0)),
+            Err(_) => return,
+        }
+    }
+    if let Some((_, file, pending)) = guard.as_mut() {
         let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
         let _ = writeln!(file, "[{stamp}] {message}");
+        *pending += 1;
+        if *pending >= 32 {
+            let _ = file.flush();
+            *pending = 0;
+        }
     }
 }
 
@@ -1377,7 +1451,11 @@ pub struct Adblock {
     config: RefCell<Config>,
     engine: RefCell<Option<Box<Engine>>>,
     status: RefCell<Option<StatusData>>,
-    top_urls: RefCell<std::collections::HashMap<usize, String>>,
+    status_text_cache: RefCell<Option<String>>,
+    top_urls: RefCell<std::collections::HashMap<usize, Rc<String>>>,
+    source_info: RefCell<std::collections::HashMap<usize, Rc<(String, String)>>>,
+    allowlisted_owners: RefCell<std::collections::HashMap<usize, bool>>,
+    cosmetic_cache: RefCell<Option<CosmeticCache>>,
     blocked_by_owner: RefCell<std::collections::HashMap<usize, u32>>,
     seen: Cell<u64>,
     loading: Cell<bool>,
@@ -1400,6 +1478,14 @@ pub struct Adblock {
     script_nav: RefCell<std::collections::HashMap<usize, (Instant, u32)>>,
 }
 
+struct CosmeticCache {
+    owner: usize,
+    url: String,
+    script: Option<String>,
+    exceptions: std::collections::HashSet<String>,
+    generic_active: bool,
+}
+
 impl Adblock {
     pub fn new(directory: PathBuf, config: Config) -> Rc<Self> {
         let (sender, receiver) = mpsc::channel();
@@ -1409,7 +1495,11 @@ impl Adblock {
             config: RefCell::new(config),
             engine: RefCell::new(None),
             status: RefCell::new(None),
+            status_text_cache: RefCell::new(None),
             top_urls: RefCell::new(std::collections::HashMap::new()),
+            source_info: RefCell::new(std::collections::HashMap::new()),
+            allowlisted_owners: RefCell::new(std::collections::HashMap::new()),
+            cosmetic_cache: RefCell::new(None),
             blocked_by_owner: RefCell::new(std::collections::HashMap::new()),
             seen: Cell::new(0),
             loading: Cell::new(false),
@@ -1441,11 +1531,13 @@ impl Adblock {
         content.controller().as_raw() as usize
     }
 
+    fn top_url_rc(&self, owner: usize) -> Option<Rc<String>> {
+        self.top_urls.borrow().get(&owner).cloned()
+    }
+
     fn top_url_for(&self, owner: usize) -> String {
-        self.top_urls
-            .borrow()
-            .get(&owner)
-            .cloned()
+        self.top_url_rc(owner)
+            .map(|url| url.as_str().to_owned())
             .unwrap_or_default()
     }
 
@@ -1471,6 +1563,16 @@ impl Adblock {
             }
         }
         self.top_urls.borrow_mut().remove(&owner);
+        self.source_info.borrow_mut().remove(&owner);
+        self.allowlisted_owners.borrow_mut().remove(&owner);
+        if self
+            .cosmetic_cache
+            .borrow()
+            .as_ref()
+            .is_some_and(|entry| entry.owner == owner)
+        {
+            *self.cosmetic_cache.borrow_mut() = None;
+        }
         self.blocked_by_owner.borrow_mut().remove(&owner);
         self.seen_classes.borrow_mut().remove(&owner);
         self.seen_ids.borrow_mut().remove(&owner);
@@ -1522,6 +1624,7 @@ impl Adblock {
         {
             *self.engine.borrow_mut() = Some(engine);
             *self.status.borrow_mut() = Some(status);
+            *self.cosmetic_cache.borrow_mut() = None;
             self.fallback_engine.set(false);
             cached_preloaded = true;
             self.log_line(
@@ -1545,6 +1648,7 @@ impl Adblock {
         }
         self.running.set(true);
         self.loading.set(true);
+        *self.status_text_cache.borrow_mut() = None;
         let weak = self.weak_self.clone();
         self.poll_timer.start(
             slint::TimerMode::Repeated,
@@ -1577,6 +1681,7 @@ impl Adblock {
                 warnings: vec![format!("Chargement des listes impossible : {error}")],
                 ..Default::default()
             });
+            *self.status_text_cache.borrow_mut() = None;
             self.schedule_notify(true);
         }
     }
@@ -1595,6 +1700,7 @@ impl Adblock {
                     let was_fallback = self.fallback_engine.get();
                     self.fallback_engine.set(status.fallback);
                     *self.engine.borrow_mut() = Some(engine);
+                    *self.cosmetic_cache.borrow_mut() = None;
                     if !status.fallback {
                         // Les classes/ids déjà signalés au moteur de secours doivent
                         // être re-demandés au vrai moteur (côté page comme côté hôte).
@@ -1650,15 +1756,18 @@ impl Adblock {
                         }
                     }
                     *self.status.borrow_mut() = Some(status);
+                    *self.status_text_cache.borrow_mut() = None;
                     changed = true;
                 }
                 Ok(Msg::Failed { status }) => {
                     *self.status.borrow_mut() = Some(status);
+                    *self.status_text_cache.borrow_mut() = None;
                     changed = true;
                 }
                 Ok(Msg::Done) => {
                     self.running.set(false);
                     self.loading.set(false);
+                    *self.status_text_cache.borrow_mut() = None;
                     self.poll_timer.stop();
                     changed = true;
                 }
@@ -1666,6 +1775,7 @@ impl Adblock {
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.running.set(false);
                     self.loading.set(false);
+                    *self.status_text_cache.borrow_mut() = None;
                     self.poll_timer.stop();
                     changed = true;
                     break;
@@ -1692,13 +1802,31 @@ impl Adblock {
     }
 
     pub fn apply_config(self: &Rc<Self>, config: Config) {
-        let reload_needed = {
+        let (reload_needed, allowlist_changed) = {
             let current = self.config.borrow();
-            current.lists != config.lists
-                || current.custom_lists != config.custom_lists
-                || current.custom_rules != config.custom_rules
+            (
+                current.lists != config.lists
+                    || current.custom_lists != config.custom_lists
+                    || current.custom_rules != config.custom_rules,
+                current.allowlist != config.allowlist,
+            )
         };
         *self.config.borrow_mut() = config;
+        *self.cosmetic_cache.borrow_mut() = None;
+        *self.status_text_cache.borrow_mut() = None;
+        if allowlist_changed {
+            let allowlist = self.config.borrow().allowlist.clone();
+            let top_urls: Vec<(usize, Rc<String>)> = self
+                .top_urls
+                .borrow()
+                .iter()
+                .map(|(owner, url)| (*owner, url.clone()))
+                .collect();
+            let mut cache = self.allowlisted_owners.borrow_mut();
+            for (owner, url) in top_urls {
+                cache.insert(owner, allowlisted(&url, &allowlist));
+            }
+        }
         // Forcé : le cache moteur sérialisé contient les listes/règles de son époque.
         if reload_needed && !self.running.get() {
             self.start_worker(true);
@@ -1709,19 +1837,49 @@ impl Adblock {
     /// Nouvelle navigation acceptée : l'URL top-level sert de source aux décisions
     /// (WebView2 ne fournit pas l'URL initiatrice) et le compteur repart à zéro.
     pub fn note_navigation(&self, url: &str, owner: usize) {
-        if self.top_url_for(owner) != url {
+        if self
+            .top_urls
+            .borrow()
+            .get(&owner)
+            .is_none_or(|previous| previous.as_str() != url)
+        {
             self.log_line(format!(
                 "navigation : {}",
                 url.chars().take(140).collect::<String>()
             ));
         }
-        self.top_urls.borrow_mut().insert(owner, url.to_owned());
+        self.top_urls
+            .borrow_mut()
+            .insert(owner, Rc::new(url.to_owned()));
+        let allowed = {
+            let config = self.config.borrow();
+            !config.allowlist.is_empty() && allowlisted(url, &config.allowlist)
+        };
+        self.allowlisted_owners.borrow_mut().insert(owner, allowed);
+        match source_info(url) {
+            Some(info) => {
+                self.source_info.borrow_mut().insert(owner, Rc::new(info));
+            }
+            None => {
+                self.source_info.borrow_mut().remove(&owner);
+            }
+        }
         self.blocked_by_owner.borrow_mut().insert(owner, 0);
         self.seen_classes.borrow_mut().remove(&owner);
         self.seen_ids.borrow_mut().remove(&owner);
         self.generic_exceptions.borrow_mut().remove(&owner);
         self.generic_active.borrow_mut().insert(owner, false);
         self.schedule_notify(true);
+    }
+
+    /// Vrai si la page de ce propriétaire figure dans la liste blanche : aucune
+    /// requête n'a alors besoin d'être inspectée par le handler réseau.
+    pub fn owner_bypassed(&self, owner: usize) -> bool {
+        self.allowlisted_owners
+            .borrow()
+            .get(&owner)
+            .copied()
+            .unwrap_or(false)
     }
 
     pub fn blocked_count_for(&self, owner: usize) -> u32 {
@@ -1733,6 +1891,15 @@ impl Adblock {
     }
 
     pub fn status_text(&self) -> String {
+        if let Some(cached) = self.status_text_cache.borrow().as_ref() {
+            return cached.clone();
+        }
+        let text = self.compute_status_text();
+        *self.status_text_cache.borrow_mut() = Some(text.clone());
+        text
+    }
+
+    fn compute_status_text(&self) -> String {
         if let Some(status) = &*self.status.borrow() {
             let mut parts: Vec<String> = Vec::new();
             if status.fallback {
@@ -1796,29 +1963,48 @@ impl Adblock {
     }
 
     fn verdict_for(&self, uri: &str, ctx: i32, method: &str, owner: usize) -> Option<Verdict> {
+        let (enabled, aggressive) = {
+            let config = self.config.borrow();
+            (config.enabled, config.aggressive)
+        };
+        if !enabled {
+            return None;
+        }
+        let top_url = self.top_url_rc(owner)?;
+        if self
+            .allowlisted_owners
+            .borrow()
+            .get(&owner)
+            .copied()
+            .unwrap_or(false)
+        {
+            return None;
+        }
         let seen = self.seen.get() + 1;
         self.seen.set(seen);
-        let top_url = self.top_url_for(owner);
         if seen.is_multiple_of(200) {
             self.log_line(format!(
                 "requêtes vues : {seen}, bloquées sur la page : {}",
                 self.blocked_count_for(owner)
             ));
         }
-        let (enabled, aggressive, listed) = {
-            let config = self.config.borrow();
-            (
-                config.enabled,
-                config.aggressive,
-                allowlisted(&top_url, &config.allowlist),
-            )
-        };
-        if !enabled || listed {
-            return None;
-        }
         let engine = self.engine.borrow();
         let engine = engine.as_ref()?;
-        let verdict = decide(engine, aggressive, &top_url, uri, ctx, method);
+        let source = self
+            .source_info
+            .borrow()
+            .get(&owner)
+            .cloned()
+            .or_else(|| source_info(&top_url).map(Rc::new));
+        let verdict = decide_preparsed(
+            engine,
+            aggressive,
+            &top_url,
+            source.as_deref(),
+            uri,
+            ctx,
+            method,
+        );
         if verdict.is_some() {
             let count = {
                 let mut blocked = self.blocked_by_owner.borrow_mut();
@@ -2087,52 +2273,73 @@ s.textContent+={};}})();",
         if host.is_empty() {
             return None;
         }
-        let script = {
+        let mut script = None;
+        {
             let config = self.config.borrow();
             if config.enabled && !allowlisted(url, &config.allowlist) {
-                let engine = self.engine.borrow();
-                if let Some(engine) = engine.as_ref() {
-                    if self.fallback_engine.get() {
-                        self.generic_active.borrow_mut().insert(owner, false);
-                        self.generic_exceptions.borrow_mut().remove(&owner);
-                        if self.picker_owner.get() == Some(owner) {
-                            Some(PICKER_JS.to_owned())
-                        } else {
-                            None
-                        }
-                    } else {
-                        let res = engine.url_cosmetic_resources(url);
+                if self.fallback_engine.get() {
+                    self.generic_active.borrow_mut().insert(owner, false);
+                    self.generic_exceptions.borrow_mut().remove(&owner);
+                } else {
+                    // Le calcul des ressources cosmétiques (suffixes publics,
+                    // filtres génériques) est mis en cache pour la dernière URL :
+                    // il était auparavant refait deux fois par navigation (pré-amorçage
+                    // puis NavigationStarting) et à chaque rechargement.
+                    let cached = self.cosmetic_cache.borrow().as_ref().and_then(|entry| {
+                        (entry.owner == owner && entry.url == url).then(|| {
+                            (
+                                entry.exceptions.clone(),
+                                entry.generic_active,
+                                entry.script.clone(),
+                            )
+                        })
+                    });
+                    if let Some((exceptions, generic_active, cached_script)) = cached {
                         self.generic_exceptions
                             .borrow_mut()
-                            .insert(owner, res.exceptions.clone());
+                            .insert(owner, exceptions);
                         self.generic_active
                             .borrow_mut()
-                            .insert(owner, !res.generichide);
-                        let mut script = None;
-                        if !res.hide_selectors.is_empty()
-                            || !res.injected_script.is_empty()
-                            || !res.procedural_actions.is_empty()
-                            || !res.generichide
-                        {
-                            script = Some(document_start_script(&host, &res));
-                        }
-                        if self.picker_owner.get() == Some(owner) {
-                            // Le sélecteur d'élément doit être armé sur ce document
-                            // même si la navigation recharge la page.
-                            match &mut script {
-                                Some(existing) => existing.push_str(PICKER_JS),
-                                None => script = Some(PICKER_JS.to_owned()),
+                            .insert(owner, generic_active);
+                        script = cached_script;
+                    } else {
+                        let engine = self.engine.borrow();
+                        if let Some(engine) = engine.as_ref() {
+                            let res = engine.url_cosmetic_resources(url);
+                            let generic_active = !res.generichide;
+                            self.generic_exceptions
+                                .borrow_mut()
+                                .insert(owner, res.exceptions.clone());
+                            self.generic_active
+                                .borrow_mut()
+                                .insert(owner, generic_active);
+                            if !res.hide_selectors.is_empty()
+                                || !res.injected_script.is_empty()
+                                || !res.procedural_actions.is_empty()
+                                || !res.generichide
+                            {
+                                script = Some(document_start_script(&host, &res));
                             }
+                            *self.cosmetic_cache.borrow_mut() = Some(CosmeticCache {
+                                owner,
+                                url: url.to_owned(),
+                                script: script.clone(),
+                                exceptions: res.exceptions,
+                                generic_active,
+                            });
                         }
-                        script
                     }
-                } else {
-                    None
                 }
-            } else {
-                None
             }
-        };
+        }
+        if self.picker_owner.get() == Some(owner) {
+            // Le sélecteur d'élément doit être armé sur ce document même si la
+            // navigation recharge la page.
+            match &mut script {
+                Some(existing) => existing.push_str(PICKER_JS),
+                None => script = Some(PICKER_JS.to_owned()),
+            }
+        }
         Some((host, script))
     }
 
@@ -2300,6 +2507,9 @@ s.textContent+={};}})();",
             let Some(args) = args else {
                 return Ok(());
             };
+            if !adblock.config.borrow().enabled || adblock.owner_bypassed(owner) {
+                return Ok(());
+            }
             // SAFETY: callback WebView2 sur le thread UI propriétaire du contrôleur.
             unsafe {
                 let request = args.Request()?;
@@ -2309,7 +2519,7 @@ s.textContent+={};}})();",
                 }
                 let mut rc = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
                 args.ResourceContext(&mut rc)?;
-                let method = pwstr(|p| request.Method(p))?.to_ascii_lowercase();
+                let method = pwstr(|p| request.Method(p))?;
                 let Some(verdict) = adblock.verdict_for(&uri, rc.0, &method, owner) else {
                     return Ok(());
                 };

@@ -130,14 +130,7 @@ impl Browser {
         }
         let usable = !origin.is_empty() && ui.get_active_tab() == 0;
         ui.set_can_use_credentials(usable);
-        ui.set_has_saved_credentials(
-            !origin.is_empty()
-                && !self
-                    .credential_store
-                    .borrow()
-                    .list("", Some(&origin))
-                    .is_empty(),
-        );
+        ui.set_has_saved_credentials(self.credential_store.borrow().has_for_origin(&origin));
         self.credentials_window
             .set_can_use_page(usable && self.credential_store.borrow().available());
     }

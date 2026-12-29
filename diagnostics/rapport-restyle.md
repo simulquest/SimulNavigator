@@ -19,9 +19,8 @@ Chaque script a été lancé avec `-ExecutablePath .\target\release\mini-navigat
 | `test-restyle.ps1` : accueil, tailles, thèmes, raccourcis, confirmations et assistant | 55 |
 | `test-credentials.ps1` : coffre, consentement, masquage, origine exacte et persistance | 77 |
 | `test-downloads-history.ps1` : transferts, progression, annulation, dossier et pause | 53 |
-| `test-email.ps1` : configuration, comptes, absence d'accès implicite et coffre corrompu | 27 |
 | `test-browser-tabs.ps1` : navigation indépendante, catégories et chargement différé | 34 |
-| **Total** | **246** |
+| **Total** | **219** |
 
 Les rapports détaillés sont dans les fichiers `*-test-results.json`. Les captures `restyle-*.png` montrent les thèmes, trois tailles de fenêtre, les états vides, les panneaux et l'assistant, à **144 DPI** (150 %).
 
@@ -34,7 +33,6 @@ Les rapports détaillés sont dans les fichiers `*-test-results.json`. Les captu
 ## Limites
 
 - Aucun vrai compte Google ni fournisseur IA externe n'a été contacté par ces diagnostics.
-- Les confirmations Email ont aussi été vérifiées avec un reproducer UI isolé, sans envoi.
 - L'effet de verre utilise des transparences et des gradients Slint, pas un flou natif Windows.
 - Les treize logos SVG sont intégrés ; aucun favicon distant ni capture de site n'est chargé.
 - Aucune mesure comparative de RAM ou de CPU n'est revendiquée.

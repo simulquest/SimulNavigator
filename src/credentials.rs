@@ -141,6 +141,15 @@ impl Store {
         self.path.is_some()
     }
 
+    /// Vérifie la présence d'un identifiant pour cette origine sans cloner la liste.
+    pub fn has_for_origin(&self, origin: &str) -> bool {
+        !origin.is_empty()
+            && self
+                .entries
+                .iter()
+                .any(|entry| entry.metadata.origin == origin)
+    }
+
     pub fn list(&self, query: &str, origin: Option<&str>) -> Vec<Metadata> {
         let query = query.trim().to_lowercase();
         self.entries

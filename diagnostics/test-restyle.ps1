@@ -184,9 +184,6 @@ try {
     Click 'Téléchargements'
     Wait-Check 'État vide téléchargements explicite' { $null -ne (Find-Control 'Aucun téléchargement pour cette session.') }
     [RestyleTest]::Capture($window,(Join-Path $PSScriptRoot 'restyle-downloads-empty.png'))
-    Click 'Email'
-    Wait-Check 'État Email sans compte accessible' { $null -ne (Find-Control 'Email · Gmail') -and $null -ne (Find-Control 'Configurer Google…') }
-    [RestyleTest]::Capture($window,(Join-Path $PSScriptRoot 'restyle-email.png'))
     Click 'Settings'
     Click 'Intégration IA'
     Wait-Check 'Configuration IA accessible' { $null -ne (Find-Control 'Endpoint IA') -and $null -ne (Find-Control 'Modèle IA') }

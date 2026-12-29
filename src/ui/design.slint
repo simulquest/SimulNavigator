@@ -1,58 +1,160 @@
 import { Palette } from "std-widgets.slint";
 
 // Une palette commune à la fenêtre principale et aux fenêtres secondaires.
+export struct UiNode {
+    id: string,
+    kind: int,
+    x: length,
+    x-percent: bool,
+    y: length,
+    y-percent: bool,
+    width: length,
+    width-percent: bool,
+    height: length,
+    height-percent: bool,
+    text: string,
+    has-color: bool,
+    color: color,
+    has-background: bool,
+    background: color,
+    has-border-color: bool,
+    border-color: color,
+    radius: length,
+    border-width: length,
+    font-size: length,
+    bold: bool,
+    align: int,
+    visible: bool,
+    enabled: bool,
+    opacity: float,
+    command: string,
+    toggle-on: bool,
+    source: string,
+    has-image: bool,
+    image: image,
+}
+
 export global Design {
     in property <bool> lightweight: false;
+    // Jetons surchargés par les extensions actives (priorité au-dessus du thème).
+    in property <bool> ext-accent-dark-active: false;
+    in property <bool> ext-accent-light-active: false;
+    in property <color> ext-accent-dark: #8dffb5;
+    in property <color> ext-accent-light: #0b7a4b;
+    in property <bool> ext-surface-dark-active: false;
+    in property <bool> ext-surface-light-active: false;
+    in property <color> ext-surface-dark: #0e2416;
+    in property <color> ext-surface-light: #eef8f1;
+    in property <bool> ext-halo1-active: false;
+    in property <bool> ext-halo2-active: false;
+    in property <color> ext-halo1: #1f9d55;
+    in property <color> ext-halo2: #9acd32;
+    in property <float> ext-font-scale: 1.0;
+    // Arrière-plan personnalisé : 0 thème, 1 solide, 2 dégradé, 3 image, 4 carrousel.
+    in property <int> background-kind: 0;
+    in property <color> background-color: #101820;
+    in property <color> background-color-2: #203040;
+    in property <angle> background-angle: 135deg;
+    in property <image> background-image;
+    in property <[image]> background-images;
+    in property <int> background-interval: 8000;
+    in property <int> background-fit: 0;
+    in property <float> background-dim: 0.0;
     // 0 Menthe, 1 Forêt, 2 Océan, 3 Nébuleuse, 4 Ambre, 5 Corail
     in property <int> theme-index: 0;
     in property <bool> custom-theme: false;
     in property <color> custom-accent-dark: #8dffb5;
     in property <color> custom-accent-light: #0b7a4b;
-    in property <color> custom-surface-dark: #08150e;
+    in property <color> custom-surface-dark: #0e2416;
     in property <color> custom-surface-light: #eef8f1;
     in property <color> custom-halo-1: #1f9d55;
     in property <color> custom-halo-2: #9acd32;
     private property <int> theme-slot: clamp(self.theme-index, 0, 5);
     private property <[color]> accents-sombres: [#8dffb5, #86c99a, #7cc8ff, #c3a6ff, #ffc46b, #ff9db0];
     private property <[color]> accents-clairs: [#0b7a4b, #2f6b45, #0b5f99, #6238b5, #8a5200, #a82a4c];
-    private property <[color]> fonds-sombres: [#08150e, #0c120d, #07111f, #100c1f, #15100a, #180c12];
+    private property <[color]> fonds-sombres: [#0e2416, #0c120d, #07111f, #100c1f, #15100a, #180c12];
     private property <[color]> fonds-clairs: [#eef8f1, #f0f4ee, #eef5fb, #f4f1fb, #fbf6ed, #fcf0f2];
     out property <[color]> halos-1: [#1f9d55, #2f6b45, #1d5fbf, #6d3fd1, #c2641a, #c2365a];
     out property <[color]> halos-2: [#9acd32, #6b7f3a, #14b8a6, #d9469a, #d9a406, #ff8a5b];
-    out property <color> halo-1: self.custom-theme ? self.custom-halo-1 : self.halos-1[self.theme-slot];
-    out property <color> halo-2: self.custom-theme ? self.custom-halo-2 : self.halos-2[self.theme-slot];
+    out property <color> halo-1: self.ext-halo1-active ? self.ext-halo1 : (self.custom-theme ? self.custom-halo-1 : self.halos-1[self.theme-slot]);
+    out property <color> halo-2: self.ext-halo2-active ? self.ext-halo2 : (self.custom-theme ? self.custom-halo-2 : self.halos-2[self.theme-slot]);
     out property <bool> dark: Palette.color-scheme != ColorScheme.light;
-    out property <color> surface: self.custom-theme ? (self.dark ? self.custom-surface-dark : self.custom-surface-light) : (self.dark ? self.fonds-sombres[self.theme-slot] : self.fonds-clairs[self.theme-slot]);
+    out property <color> surface: self.dark ? (self.ext-surface-dark-active ? self.ext-surface-dark : (self.custom-theme ? self.custom-surface-dark : self.fonds-sombres[self.theme-slot])) : (self.ext-surface-light-active ? self.ext-surface-light : (self.custom-theme ? self.custom-surface-light : self.fonds-clairs[self.theme-slot]));
     out property <color> panel: self.lightweight ? (self.dark ? #171c30 : #ffffff) : (self.dark ? #ffffff12 : #ffffffb8);
-    out property <color> shadow: self.lightweight ? transparent : (self.dark ? #00000066 : #1b234026);
+    out property <color> shadow: self.lightweight ? transparent : (self.dark ? #00000055 : #1b234026);
     out property <color> field: self.dark ? self.surface.brighter(90%) : #ffffff;
-    out property <color> foreground: self.dark ? #eef3ff : #161b2e;
-    out property <color> muted: self.dark ? #b3bbc0 : #535c62;
-    out property <color> border: self.dark ? #ffffff24 : #1b23401f;
+    out property <color> foreground: self.dark ? #eefaf2 : #161b2e;
+    out property <color> muted: self.dark ? #a9c2b2 : #535c62;
+    out property <color> border: self.dark ? #ffffff22 : #1b23401f;
     out property <color> hover: self.surface.mix(self.accent, 80%);
-    out property <color> accent: self.custom-theme ? (self.dark ? self.custom-accent-dark : self.custom-accent-light) : (self.dark ? self.accents-sombres[self.theme-slot] : self.accents-clairs[self.theme-slot]);
+    out property <color> accent: self.dark ? (self.ext-accent-dark-active ? self.ext-accent-dark : (self.custom-theme ? self.custom-accent-dark : self.accents-sombres[self.theme-slot])) : (self.ext-accent-light-active ? self.ext-accent-light : (self.custom-theme ? self.custom-accent-light : self.accents-clairs[self.theme-slot]));
+    in property <length> glass-radius: 22px;
+}
+
+component BackgroundCarousel inherits Rectangle {
+    in property <[image]> images;
+    in property <int> interval-ms: 8000;
+    in property <int> fit: 0;
+    property <int> current: 0;
+    changed images => { root.current = 0; }
+    clip: root.visible;
+    timer := Timer {
+        interval: max(500, root.interval-ms) * 1ms;
+        running: !Design.lightweight && root.visible && root.images.length > 1;
+        triggered => { root.current = mod(root.current + 1, max(1, root.images.length)); }
+    }
+    for img[i] in root.images: Image {
+        visible: i == root.current;
+        x: 0px; y: 0px;
+        width: parent.width; height: parent.height;
+        source: img;
+        image-fit: root.fit == 1 ? ImageFit.contain : root.fit == 2 ? ImageFit.fill : ImageFit.cover;
+    }
 }
 
 export component AmbientBackground inherits Rectangle {
-    background: Design.surface;
+    background: Design.background-kind == 1 ? Design.background-color : Design.background-kind >= 3 ? #000000 : Design.surface;
     clip: true;
+    // Dégradé personnalisé : un carré plus grand que la fenêtre, tourné selon l'angle.
+    if Design.background-kind == 2: Rectangle {
+        property <length> side: max(parent.width, parent.height) * 2;
+        width: self.side; height: self.side;
+        x: (parent.width - self.side) / 2; y: (parent.height - self.side) / 2;
+        transform-rotation: Design.background-angle;
+        background: @linear-gradient(90deg, Design.background-color 0%, Design.background-color-2 100%);
+    }
+    if Design.background-kind == 3: Image {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        source: Design.background-image;
+        image-fit: Design.background-fit == 1 ? ImageFit.contain : Design.background-fit == 2 ? ImageFit.fill : ImageFit.cover;
+    }
+    if Design.background-kind == 4: BackgroundCarousel {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        images: Design.background-images;
+        interval-ms: Design.background-interval;
+        fit: Design.background-fit;
+    }
+    if (Design.background-kind == 3 || Design.background-kind == 4) && Design.background-dim > 0.0: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #000000.with-alpha(Design.background-dim);
+    }
     // Grands carrés centrés sur les coins opposés : le dégradé radial atteint
     // le transparent avant le bord de la fenêtre, ce qui donne un fondu continu
     // sans couture carrée. Les couches sont plus grandes que la fenêtre et
     // seule leur partie centrale teinte est visible.
-    if !Design.lightweight: Rectangle {
+    if !Design.lightweight && Design.background-kind == 0: Rectangle {
         width: max(parent.width, parent.height) * 1.8;
         height: self.width;
         x: parent.width - self.width / 2;
         y: -self.height / 2;
-        background: @radial-gradient(circle, Design.halo-1.with-alpha(30%) 0%, Design.halo-1.with-alpha(12%) 42%, transparent 72%);
+        background: @radial-gradient(circle, Design.halo-1.with-alpha(17%) 0%, Design.halo-1.with-alpha(7%) 42%, transparent 72%);
     }
-    if !Design.lightweight: Rectangle {
+    if !Design.lightweight && Design.background-kind == 0: Rectangle {
         width: max(parent.width, parent.height) * 1.8;
         height: self.width;
         x: -self.width / 2;
         y: parent.height - self.height / 2;
-        background: @radial-gradient(circle, Design.halo-2.with-alpha(24%) 0%, Design.halo-2.with-alpha(9%) 42%, transparent 72%);
+        background: @radial-gradient(circle, Design.halo-2.with-alpha(13%) 0%, Design.halo-2.with-alpha(5%) 42%, transparent 72%);
     }
 }
 
@@ -60,11 +162,11 @@ export component AmbientBackground inherits Rectangle {
 // Aucun flou d'arrière-plan n'est utilisé (WebView2 recouvre Slint de toute façon).
 // En mode « Interface légère », le verre devient un panneau plein sans ombre ni liseré.
 export component Glass inherits Rectangle {
-    border-radius: 22px;
+    border-radius: Design.glass-radius;
     border-width: 1px;
-    border-color: Design.foreground.with-alpha(14%);
+    border-color: Design.foreground.with-alpha(13%);
     background: Design.lightweight ? Design.panel :
-        @linear-gradient(145deg, Design.foreground.with-alpha(11%) 0%, Design.foreground.with-alpha(3%) 100%);
+        @linear-gradient(145deg, Design.foreground.with-alpha(9%) 0%, Design.foreground.with-alpha(3%) 100%);
     drop-shadow-blur: Design.lightweight ? 0px : 30px;
     drop-shadow-offset-y: Design.lightweight ? 0px : 14px;
     drop-shadow-color: Design.shadow;
@@ -72,7 +174,7 @@ export component Glass inherits Rectangle {
     Rectangle {
         x: root.border-radius; y: 1px;
         width: max(0px, parent.width - 2 * root.border-radius); height: 1px;
-        background: Design.foreground.with-alpha(Design.lightweight ? 0% : 20%);
+        background: Design.foreground.with-alpha(Design.lightweight ? 0% : 13%);
     }
     @children
 }
@@ -83,7 +185,9 @@ export component DesignButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> primary: false;
     in property <bool> focus-requested: false;
+    out property <bool> focused: keys.has-focus;
     changed focus-requested => { if root.focus-requested { keys.focus(); } }
+    public function focus-button() { keys.focus(); }
     callback clicked;
     min-width: max(24px, label.preferred-width + 20px);
     min-height: 24px;
@@ -93,16 +197,27 @@ export component DesignButton inherits Rectangle {
     border-radius: min(self.height / 2, 15px);
     border-width: root.primary || keys.has-focus ? 1px : 0px;
     border-color: keys.has-focus ? Design.accent : Design.border;
-    background: root.primary ? (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%)) : touch.has-hover || keys.has-focus ? Design.hover : Design.foreground.with-alpha(6%);
-    animate background { duration: Design.lightweight ? 0ms : 150ms; }
+    background: transparent;
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { touch.clicked(); } }
     forward-focus: keys;
+    // Fond intérieur animé : survol en accent et clic « réduit » de 3 px,
+    // même transition de 140 ms que les boutons d'icône de la barre.
+    Rectangle {
+        property <length> marge: root.enabled && touch.pressed ? 3px : 0px;
+        x: self.marge; y: self.marge;
+        width: parent.width - 2 * self.marge; height: parent.height - 2 * self.marge;
+        border-radius: min(self.height / 2, 15px);
+        background: root.primary ? (touch.pressed ? Design.accent.with-alpha(35%) : (Design.lightweight ? Design.hover : Design.accent.with-alpha(20%))) : touch.pressed ? Design.accent.with-alpha(35%) : touch.has-hover || keys.has-focus ? Design.hover : Design.foreground.with-alpha(6%);
+        animate x, y, width, height, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+    }
     label := Text {
-        text: root.text; color: Design.foreground; font-size: 12px;
+        text: root.text; font-size: 12px;
+        color: root.enabled && !root.primary && (touch.has-hover || keys.has-focus) ? Design.accent : Design.foreground;
+        animate color { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
         horizontal-alignment: center; vertical-alignment: center;
         accessible-role: none;
     }
@@ -135,6 +250,7 @@ export component DesignLineEdit inherits Rectangle {
     border-radius: 14px;
     border-width: 1px;
     border-color: input.has-focus ? Design.accent : Design.border;
+    animate border-color, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
     background: Design.foreground.with-alpha(5%);
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: text-input;
@@ -143,6 +259,7 @@ export component DesignLineEdit inherits Rectangle {
     accessible-value: root.text;
     accessible-action-set-value(value) => { if root.enabled { root.text = value; } }
     public function select-all() { input.select-all(); }
+    public function focus-input() { input.focus(); }
     forward-focus: input;
     if input.text == "": Text { x: 12px; width: parent.width - 24px; height: parent.height; text: root.placeholder-text; color: Design.muted; vertical-alignment: center; overflow: elide; accessible-role: none; }
     input := TextInput {
@@ -156,5 +273,151 @@ export component DesignLineEdit inherits Rectangle {
         accessible-role: none;
         edited => { root.edited(); }
         accepted => { root.accepted(); }
+    }
+}
+
+
+// Catalogue fermé pour les nœuds ajoutés par les extensions. Les
+// positionnements libres ne concernent que ces nœuds, dans des emplacements
+// dédiés (toolbar.extra, home.extra, etc.).
+export component UiNodeRenderer inherits Rectangle {
+    in property <UiNode> node;
+    in property <length> slot-width: 0px;
+    in property <length> slot-height: 0px;
+    callback activate(string);
+    property <bool> active: root.node.enabled;
+    x: root.node.x-percent ? root.slot-width * (root.node.x / 1px) / 100 : root.node.x;
+    y: root.node.y-percent ? root.slot-height * (root.node.y / 1px) / 100 : root.node.y;
+    width: root.node.width-percent ? root.slot-width * (root.node.width / 1px) / 100 : root.node.width;
+    height: root.node.height-percent ? root.slot-height * (root.node.height / 1px) / 100 : root.node.height;
+    opacity: root.node.opacity;
+    background: root.node.kind == 0 || root.node.kind == 3 || root.node.kind == 4 || root.node.kind == 5 || root.node.kind == 8 ? (root.node.has-background ? root.node.background : (root.node.kind == 3 ? Design.foreground.with-alpha(8%) : transparent)) : transparent;
+    border-radius: root.node.radius;
+    border-width: root.node.kind == 0 || root.node.kind == 3 || root.node.kind == 4 || root.node.kind == 5 || root.node.kind == 8 ? root.node.border-width : 0px;
+    border-color: root.node.has-border-color ? root.node.border-color : Design.border;
+
+    if root.node.kind == 1: Text {
+        width: parent.width; height: parent.height;
+        text: root.node.text;
+        color: root.node.has-color ? root.node.color : Design.foreground;
+        font-size: root.node.font-size;
+        font-weight: root.node.bold ? 700 : 400;
+        horizontal-alignment: root.node.align == 1 ? TextHorizontalAlignment.center : root.node.align == 2 ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: text;
+        accessible-label: root.node.text;
+    }
+    if root.node.kind == 0: Rectangle {
+        width: parent.width; height: parent.height;
+        background: root.node.has-background ? root.node.background : transparent;
+        border-radius: root.node.radius;
+        border-width: root.node.border-width;
+        border-color: root.node.has-border-color ? root.node.border-color : Design.border;
+    }
+    if root.node.kind == 2: Image {
+        width: parent.width; height: parent.height;
+        source: root.node.image;
+        image-fit: contain;
+        accessible-role: image;
+        accessible-label: root.node.text;
+    }
+    if root.node.kind == 3: Rectangle {
+        accessible-role: button;
+        accessible-label: root.node.text;
+        accessible-enabled: root.active;
+        accessible-action-default => { if root.active { root.activate(root.node.command); } }
+        background: root.active ? (button-touch.has-hover ? Design.hover : (root.node.has-background ? root.node.background : Design.accent.with-alpha(18%))) : Design.foreground.with-alpha(4%);
+        animate background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+        opacity: root.active ? 1 : 0.45;
+        Text {
+            x: 8px; width: parent.width - 16px; height: parent.height;
+            text: root.node.text;
+            color: root.node.has-color ? root.node.color : Design.foreground;
+            font-size: root.node.font-size; font-weight: root.node.bold ? 600 : 400;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+            accessible-role: none;
+        }
+        button-touch := TouchArea { enabled: root.active; mouse-cursor: pointer; clicked => { root.activate(root.node.command); } }
+    }
+    if root.node.kind == 4: Rectangle {
+        background: Design.foreground.with-alpha(5%);
+        border-radius: min(root.node.radius, root.height / 2);
+        border-width: 1px; border-color: Design.border;
+        accessible-role: text-input;
+        accessible-label: root.node.text;
+        input := TextInput {
+            x: 10px; width: parent.width - 20px; height: parent.height;
+            text: root.node.text;
+            color: Design.foreground;
+            font-size: root.node.font-size;
+            vertical-alignment: center; single-line: true;
+            selection-background-color: Design.accent;
+        }
+    }
+    if root.node.kind == 5: Rectangle {
+        accessible-role: switch;
+        accessible-label: root.node.text;
+        accessible-checked: root.node.toggle-on;
+        accessible-enabled: root.active;
+        accessible-action-default => { if root.active { root.activate(root.node.command); } }
+        background: transparent;
+        if root.node.text != "": Text {
+            x: 0px; width: parent.width - 54px; height: parent.height;
+            text: root.node.text; color: root.node.has-color ? root.node.color : Design.foreground;
+            font-size: root.node.font-size; vertical-alignment: center; overflow: elide; accessible-role: none;
+        }
+        Rectangle {
+            x: parent.width - 46px; y: (parent.height - 26px) / 2;
+            width: 46px; height: 26px; border-radius: 13px;
+            background: root.node.toggle-on ? Design.accent : Design.foreground.with-alpha(16%);
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                x: root.node.toggle-on ? parent.width - self.width - 3px : 3px;
+                width: 20px; height: 20px; border-radius: 10px;
+                background: root.node.toggle-on ? Design.surface : Design.foreground;
+            }
+        }
+        toggle-touch := TouchArea { x: parent.width - 50px; width: 50px; enabled: root.active; mouse-cursor: pointer; clicked => { root.activate(root.node.command); } }
+    }
+    if root.node.kind == 6: Rectangle {
+        background: root.node.has-background ? root.node.background : Design.border;
+        border-radius: root.node.radius;
+    }
+    if root.node.kind == 7: Rectangle {
+        background: transparent;
+    }
+    if root.node.kind == 8: Rectangle {
+        background: root.node.has-background ? root.node.background : Design.foreground.with-alpha(4%);
+        border-radius: root.node.radius;
+        border-width: root.node.border-width;
+        border-color: root.node.has-border-color ? root.node.border-color : Design.border;
+        clip: true;
+        Text {
+            x: 10px; y: 6px; width: parent.width - 20px; height: parent.height - 12px;
+            text: root.node.text;
+            color: root.node.has-color ? root.node.color : Design.foreground;
+            font-size: root.node.font-size;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: top;
+            accessible-role: text;
+            accessible-label: root.node.text;
+        }
+    }
+}
+
+export component UiNodeSlot inherits Rectangle {
+    in property <[UiNode]> nodes;
+    callback activate(string);
+    background: transparent;
+    // Les nœuds ajoutés restent confinés à leur emplacement.
+    clip: true;
+    for node in root.nodes: UiNodeRenderer {
+        visible: node.visible;
+        node: node;
+        slot-width: root.width;
+        slot-height: root.height;
+        activate(command) => { root.activate(command); }
     }
 }

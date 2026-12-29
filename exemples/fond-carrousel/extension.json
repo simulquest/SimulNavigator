@@ -1,0 +1,29 @@
+{
+  "id": "exemple.fond-carrousel",
+  "name": "Fond carrousel",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Fait défiler en douceur trois paysages locaux derrière l'interface.",
+  "author": "SimulNavigator",
+  "permissions": [
+    "ui.layout",
+    "ui.background"
+  ],
+  "contributes": {
+    "tokens": {
+      "accent": "#8ab4ff",
+      "radius": 20
+    },
+    "background": {
+      "type": "carousel",
+      "images": [
+        "images/aube.png",
+        "images/jour.png",
+        "images/nuit.png"
+      ],
+      "interval_ms": 6000,
+      "fit": "cover",
+      "dim": 0.25
+    }
+  }
+}

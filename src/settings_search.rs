@@ -53,6 +53,13 @@ pub const TARGETS: &[SettingTarget] = &[
         section_name: "Général",
         keywords: "navigateur defaut par defaut ouvrir avec windows",
     },
+    SettingTarget {
+        key: "mises-a-jour",
+        label: "Vérifier les mises à jour",
+        section: 0,
+        section_name: "Général",
+        keywords: "mise a jour mise a niveau update telecharger version github redemarrer",
+    },
     // 1 — Bloqueur
     SettingTarget {
         key: "bloqueur",
@@ -248,6 +255,28 @@ pub const TARGETS: &[SettingTarget] = &[
         section_name: "Intégration IA",
         keywords: "enregistrer parametres ia sauvegarder",
     },
+    // 8 — Extensions
+    SettingTarget {
+        key: "extensions",
+        label: "Extensions et personnalisation",
+        section: 8,
+        section_name: "Extensions",
+        keywords: "extensions personnalisation thème interface importer activer désactiver permissions",
+    },
+    SettingTarget {
+        key: "extensions-importer",
+        label: "Importer une extension (dossier ou archive ZIP)",
+        section: 8,
+        section_name: "Extensions",
+        keywords: "importer extension dossier archive zip installer ajouter",
+    },
+    SettingTarget {
+        key: "extensions-defaut",
+        label: "Revenir à l'interface par défaut",
+        section: 8,
+        section_name: "Extensions",
+        keywords: "revenir interface defaut desactiver extensions reinitialiser reinitialiser permissions",
+    },
     // 7 — Mots de passe
     SettingTarget {
         key: "coffre-site",
@@ -375,9 +404,17 @@ mod tests {
     }
 
     #[test]
+    fn update_query_finds_update_setting() {
+        for query in ["mise à jour", "mise a jour", "mises à jour", "update"] {
+            let keys: Vec<&str> = search(query).iter().map(|t| t.key).collect();
+            assert!(keys.contains(&"mises-a-jour"), "{query}: {keys:?}");
+        }
+    }
+
+    #[test]
     fn every_target_points_to_a_known_section() {
         for target in TARGETS {
-            assert!((0..=7).contains(&target.section), "{}", target.key);
+            assert!((0..=8).contains(&target.section), "{}", target.key);
             assert!(!target.label.is_empty() && !target.key.is_empty());
         }
     }
