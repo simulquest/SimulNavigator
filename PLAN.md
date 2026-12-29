@@ -7,7 +7,7 @@
 - [x] Ouverture automatique d’un nouvel onglet actif après la mise à jour (ou en arrière-plan si Windows lance SimulNavigator avec une URL) ; un onglet « Nouveautés » déjà restauré est réactivé et rechargé au lieu d’être dupliqué.
 - [x] `src/search.rs` autorise l’adresse interne (non saisissable), `tabs.rs` la valide pour la restauration, l’historique ne l’enregistre pas.
 - [x] Tests unitaires `whats_new.rs` (journal local, filtrage de l’installation, marqueur consommé une fois, mise à jour manuelle, page sûre) et `updater.rs` (lecture du `body`) validés dans le harnais Linux isolé ; `cargo fmt --check`, `cargo xwin check` et Clippy ciblé.
-- [ ] Compilation release Windows x64 et publication de la release GitHub `v0.4.5` pour tester la mise à jour depuis la 0.4.4.
+- [x] Compilation release Windows x64 et publication de la release GitHub `v0.4.5` (`SimulNavigator.exe`, 39 667 712 octets, SHA-256 `c7fc54979fdfab530a9de8ce5786b4f8bcdc33329e48f4bf6920b99c478fe9b3`, Latest) pour tester la mise à jour depuis la 0.4.4 ; commit `4851536` et tag `v0.4.5` poussés sur `main`.
 - [ ] Validation Windows : la 0.4.4 propose la 0.4.5, l’installe, redémarre et ouvre l’onglet « Nouveautés » présentant les fonctionnalités ; l’onglet ne se rouvre pas au lancement suivant.
 
 ## Version 0.4.4 — test de la mise à jour automatique
