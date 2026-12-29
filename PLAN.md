@@ -1,4 +1,10 @@
-# SimulNavigator 0.4.3 — Plan d’implémentation et validation
+# SimulNavigator 0.4.4 — Plan d’implémentation et validation
+
+## Version 0.4.4 — test de la mise à jour automatique
+
+- [x] Version portée à `0.4.4` (`Cargo.toml`, `Cargo.lock`) et exécutable release Windows x64 reconstruit : SHA-256 `d3472fef39219cdd21c5ffe2dbfdeb1a6ce877e5601f008e7d1ba6d285047ce5` (39 621 632 octets).
+- [x] Publication de la release GitHub `v0.4.4` avec l’asset `SimulNavigator.exe` pour tester le parcours complet depuis la version 0.4.3 installée (détection, dialogue, téléchargement vérifié SHA-256, fermeture, remplacement et relance).
+- [ ] Validation Windows : confirmer que l’application 0.4.3 propose la 0.4.4, l’installe puis redémarre en 0.4.4 sans nouvelle proposition de mise à jour.
 
 ## Mise à jour automatique (updater)
 
