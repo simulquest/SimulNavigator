@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Design, DesignButton as Button, Glass } from "design.slint";
 
-export struct TabTreeRow { id: int, title: string, category: bool, collapsed: bool, count: int, selected: bool, separator: bool }
+export struct TabTreeRow { id: int, title: string, category: bool, collapsed: bool, count: int, selected: bool, separator: bool, persistent: bool }
 
 export component BrowserTabPanel inherits Rectangle {
     in property <[TabTreeRow]> rows;
@@ -28,6 +28,7 @@ export component BrowserTabPanel inherits Rectangle {
     callback new-tab;
     callback add-tab(string);
     callback activate-tab(int);
+    callback toggle-tab-persistent(int);
     callback hover-tab(int, length);
     callback leave-tab(int, length, length, length, length);
     callback close-tab(int);
@@ -133,7 +134,7 @@ export component BrowserTabPanel inherits Rectangle {
                         accessible-label: "Ouvrir l'onglet " + row.title;
                         accessible-action-default => { root.activate-tab(row.id); }
                         forward-focus: tab-keys;
-                        Text { x: 12px; width: parent.width - 44px; height: parent.height; text: (row.selected ? "● " : "") + row.title; color: root.foreground; vertical-alignment: center; overflow: elide; }
+                        Text { x: 12px; width: parent.width - 72px; height: parent.height; text: (row.selected ? "● " : "") + row.title; color: root.foreground; vertical-alignment: center; overflow: elide; }
                         tab-keys := FocusScope { key-pressed(event) => { if event.text == "\n" || event.text == " " { root.activate-tab(row.id); return accept; } return reject; } }
                         DragArea {
                             mime-type: "simul-tab";
@@ -176,6 +177,35 @@ export component BrowserTabPanel inherits Rectangle {
                             close-touch := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { close-keys.focus(); root.close-tab(row.id); }
+                            }
+                        }
+                        sleep-btn := Rectangle {
+                            x: parent.width - 60px; y: (parent.height - 24px) / 2; width: 24px; height: 24px;
+                            border-radius: 12px;
+                            border-width: sleep-keys.has-focus ? 1px : 0px;
+                            border-color: root.accent;
+                            background: sleep-touch.has-hover ? root.accent.with-alpha(35%) : transparent;
+                            opacity: tab-touch.has-hover || tab-keys.has-focus || close-touch.has-hover || sleep-touch.has-hover || sleep-keys.has-focus ? 1 : 0;
+                            animate opacity, background { duration: Design.lightweight ? 0ms : 140ms; easing: ease-out; }
+                            accessible-role: button;
+                            accessible-label: row.persistent ? "Mettre en veille l'onglet " + row.title : "Garder l'onglet " + row.title + " en mémoire";
+                            accessible-action-default => { root.toggle-tab-persistent(row.id); }
+                            forward-focus: sleep-keys;
+                            Image {
+                                x: 5px; y: 5px; width: 14px; height: 14px;
+                                source: row.persistent ? @image-url("icons/moon.svg") : @image-url("icons/sun.svg");
+                                colorize: sleep-touch.has-hover || sleep-keys.has-focus ? root.accent : root.foreground;
+                                accessible-role: none;
+                            }
+                            sleep-keys := FocusScope {
+                                key-pressed(event) => {
+                                    if event.text == "\n" || event.text == " " { root.toggle-tab-persistent(row.id); return accept; }
+                                    return reject;
+                                }
+                            }
+                            sleep-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { sleep-keys.focus(); root.toggle-tab-persistent(row.id); }
                             }
                         }
                     }

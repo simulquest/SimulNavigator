@@ -443,6 +443,7 @@ export component BrowserWindow inherits Window {
     callback hover-browser-category(int, string, length, length, length, length);
     callback leave-browser-category(int, length, length, length, length);
     callback activate-browser-tab(int);
+    callback toggle-browser-tab-persistent(int);
     callback close-browser-tab(int);
     callback toggle-tab-group(int);
     callback save-tab-group(int, string);
@@ -487,6 +488,9 @@ export component BrowserWindow inherits Window {
     callback choose-download-directory;
     callback open-download-directory;
     callback cancel-download(int);
+    callback open-download-file(int);
+    callback open-download-location(int);
+    callback delete-download(int);
     private property <bool> confirm-clear: false;
     in-out property <string> ai-endpoint;
     in-out property <string> ai-model;
@@ -919,6 +923,7 @@ export component BrowserWindow inherits Window {
         new-tab => { root.new-browser-tab(); }
         add-tab(address) => { root.add-browser-tab(address); }
         activate-tab(id) => { root.activate-browser-tab(id); }
+        toggle-tab-persistent(id) => { root.toggle-browser-tab-persistent(id); }
         hover-tab(id, y) => { root.hover-browser-tab(id, y); }
         leave-tab(id, x, y, w, h) => { root.leave-browser-tab(id, x, y, w, h); }
         hover-category(id, title, x, y, w, h) => { root.hover-browser-category(id, title, x, y, w, h); }
@@ -1092,6 +1097,16 @@ export component BrowserWindow inherits Window {
                                 }
                             }
                             if entry.active: Button { text: "Annuler"; accessible-label: "Annuler " + entry.name; clicked => { root.cancel-download(entry.id); } }
+                            if !entry.active && !entry.failed: VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button { text: "Ouvrir"; accessible-label: "Ouvrir " + entry.name; clicked => { root.open-download-file(entry.id); } }
+                                    Button { text: "Ouvrir l'emplacement"; accessible-label: "Ouvrir l'emplacement de " + entry.name; clicked => { root.open-download-location(entry.id); } }
+                                    Button { text: "Supprimer"; accessible-label: "Supprimer " + entry.name; clicked => { root.delete-download(entry.id); } }
+                                }
+                            }
                         }
                         }
                     }
@@ -1220,7 +1235,7 @@ export component BrowserWindow inherits Window {
                                     if root.ext-settings-option-visible[3] && root.ext-settings-option-visible[4]: SettingsDivider { }
                                     if root.ext-settings-option-visible[4]: SettingsRow {
                                         label: "Garder les onglets en mémoire";
-                                        description: "Les pages ouvertes ne sont pas rechargées au changement d'onglet";
+                                        description: "Par défaut ; survolez un onglet pour le mettre en veille individuellement";
                                         highlighted: root.settings-highlight == "onglets-persistants";
                                         SettingsSwitch {
                                             label: "Garder les onglets en mémoire";

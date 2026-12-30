@@ -1,4 +1,12 @@
-# SimulNavigator 0.4.6 — Plan d’implémentation et validation
+# SimulNavigator 0.4.7 — Plan d’implémentation et validation
+
+## Version 0.4.7 — téléchargements et veille par onglet
+
+- [x] Actions des téléchargements terminés : boutons côte à côte **Ouvrir**, **Ouvrir l’emplacement** et **Supprimer** ; suppression du fichier sur le disque et de la ligne de la liste, erreurs affichées dans le statut.
+- [x] Mise en veille individuelle des onglets au survol (lune/soleil) : adresse et historique conservés, WebView libérée immédiatement pour un onglet inactif ou au prochain changement pour l’onglet affiché ; préférence par onglet sauvegardée dans `tabs.json`, réglage global appliqué à tous les onglets.
+- [x] Compilation Windows validée (`cargo xwin check --target x86_64-pc-windows-msvc --all-targets`) et `cargo fmt --check`.
+- [x] Compilation release Windows x64 (`cargo xwin build --locked --release --target x86_64-pc-windows-msvc`) : `SimulNavigator.exe`, 39 894 016 octets, SHA-256 `a23ed84a7231c794cfec38a4bc69cd6bfa6e6e312a5afed076163959772f6b41`.
+- [ ] Publication de la release GitHub `v0.4.7` avec `SimulNavigator.exe` (Latest).
 
 ## Version 0.4.6 — raccourcis de l’accueil
 

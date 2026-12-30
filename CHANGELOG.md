@@ -2,6 +2,12 @@
 
 Ce journal sert de secours hors ligne à l’onglet **Nouveautés** ouvert après une mise à jour. Les notes publiées sur GitHub restent prioritaires lorsqu’elles sont disponibles.
 
+## 0.4.7 — 30 décembre 2026
+
+### Nouveautés
+- **Actions sur les téléchargements** : chaque téléchargement terminé propose trois boutons côte à côte — **Ouvrir** le fichier, **Ouvrir l’emplacement** dans l’Explorateur et **Supprimer** le fichier, retiré du disque et de la liste.
+- **Mise en veille par onglet** : au survol d’un onglet, un bouton lune/soleil permet de le mettre en veille (adresse conservée, WebView libérée) ou de le garder en mémoire individuellement. Le choix est sauvegardé dans `tabs.json` ; modifier le réglage global des onglets persistants s’applique à tous les onglets.
+
 ## 0.4.6 — 30 décembre 2026
 
 ### Corrections

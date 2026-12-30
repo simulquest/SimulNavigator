@@ -44,7 +44,7 @@ pub const TARGETS: &[SettingTarget] = &[
         label: "Onglets persistants (garder les pages en mémoire)",
         section: 0,
         section_name: "Général",
-        keywords: "onglets persistants memoire garder pages conservees",
+        keywords: "onglets persistants memoire garder pages conservees veille endormir",
     },
     SettingTarget {
         key: "navigateur-defaut",

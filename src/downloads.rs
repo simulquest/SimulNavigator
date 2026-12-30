@@ -375,6 +375,62 @@ impl Downloads {
         Ok(())
     }
 
+    /// Chemin d'un téléchargement terminé et finalisé, jamais un transfert actif
+    /// ni un fichier temporaire.
+    fn completed_path(&self, id: i32) -> io::Result<PathBuf> {
+        let entries = self.entries.borrow();
+        let entry = entries.iter().find(|entry| entry.id == id).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::NotFound, "Téléchargement introuvable.")
+        })?;
+        let completed = entry
+            .cached
+            .as_ref()
+            .is_some_and(|row| !row.active && !row.failed);
+        if !completed || entry.operation.is_some() {
+            return Err(io::Error::other("Le téléchargement n'est pas terminé."));
+        }
+        if !entry.path.is_absolute() {
+            return Err(io::Error::other("Emplacement de fichier invalide."));
+        }
+        Ok(entry.path.clone())
+    }
+
+    pub fn open_file(&self, owner: HWND, id: i32) -> io::Result<()> {
+        let path = self.completed_path(id)?;
+        if !path.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "Fichier introuvable : il a peut-être été déplacé ou supprimé.",
+            ));
+        }
+        shell_open_file(owner, &path)
+    }
+
+    pub fn reveal_file(&self, owner: HWND, id: i32) -> io::Result<()> {
+        let path = self.completed_path(id)?;
+        if !path.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "Fichier introuvable : il a peut-être été déplacé ou supprimé.",
+            ));
+        }
+        reveal_in_explorer(owner, &path)
+    }
+
+    pub fn delete_file(&self, id: i32) -> io::Result<()> {
+        let path = self.completed_path(id)?;
+        if path.is_dir() {
+            return Err(io::Error::other("La destination est un dossier."));
+        }
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        self.entries.borrow_mut().retain(|entry| entry.id != id);
+        Ok(())
+    }
+
     pub fn rows(&self) -> Vec<DownloadRow> {
         // Élaguer aussi lors des changements d'état : plusieurs transferts peuvent
         // se terminer sans qu'un nouveau téléchargement soit démarré.
@@ -767,6 +823,54 @@ pub fn open_directory(owner: HWND, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn shell_open_file(owner: HWND, path: &Path) -> io::Result<()> {
+    // Ouverture demandée explicitement par l'utilisateur avec l'association Windows du fichier.
+    let result = unsafe {
+        ShellExecuteW(
+            Some(owner),
+            w!("open"),
+            &HSTRING::from(path),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if result.0 as isize <= 32 {
+        return Err(io::Error::other(
+            "Impossible d'ouvrir le fichier avec l'application associée.",
+        ));
+    }
+    Ok(())
+}
+
+fn reveal_parameters(path: &Path) -> String {
+    // Les guillemets protègent les espaces et virgules ; un chemin Windows ne contient pas de guillemet.
+    format!("/select,\"{}\"", path.to_string_lossy())
+}
+
+fn reveal_in_explorer(owner: HWND, path: &Path) -> io::Result<()> {
+    if !path.is_absolute() {
+        return Err(io::Error::other("Emplacement de fichier invalide."));
+    }
+    let parameters = HSTRING::from(reveal_parameters(path));
+    let result = unsafe {
+        ShellExecuteW(
+            Some(owner),
+            w!("open"),
+            w!("explorer.exe"),
+            &parameters,
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if result.0 as isize <= 32 {
+        return Err(io::Error::other(
+            "Impossible d'ouvrir l'emplacement dans l'Explorateur.",
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -781,6 +885,14 @@ mod tests {
         assert_eq!(format_bytes(0), "0 o");
         assert_eq!(format_bytes(1536), "1,5 Ko");
         assert_eq!(format_bytes(1024 * 1024), "1,0 Mo");
+    }
+
+    #[test]
+    fn reveal_parameters_quotes_spaces_and_commas() {
+        assert_eq!(
+            reveal_parameters(Path::new(r"C:\Users\été\rapport, final.pdf")),
+            "/select,\"C:\\Users\\été\\rapport, final.pdf\""
+        );
     }
 
     #[test]

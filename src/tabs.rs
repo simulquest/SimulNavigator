@@ -22,6 +22,10 @@ pub struct Tab {
     pub title: String,
     pub url: String,
     pub group_id: i32,
+    /// `None` suit le réglage global ; `Some(false)` met l'onglet en veille
+    /// (adresse conservée, WebView libérée) et `Some(true)` le maintient en mémoire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistent: Option<bool>,
     #[serde(skip)]
     navigation: Vec<String>,
     #[serde(skip)]
@@ -77,6 +81,7 @@ impl Tabs {
                     title: tab.title.clone(),
                     url: tab.url.clone(),
                     group_id: tab.group_id,
+                    persistent: tab.persistent,
                     navigation: Vec::new(),
                     position: 0,
                 })
@@ -164,6 +169,34 @@ impl Tabs {
         self.tabs.iter().find(|tab| tab.id == id)
     }
 
+    /// Persistance effective de l'onglet : sa préférence individuelle, sinon
+    /// le réglage global.
+    pub fn effective_persistent(&self, id: i32, default: bool) -> bool {
+        self.tab_by_id(id)
+            .is_some_and(|tab| tab.persistent.unwrap_or(default))
+    }
+
+    pub fn set_tab_persistent(&mut self, id: i32, persistent: bool) -> bool {
+        let Some(tab) = self.tab_mut(id) else {
+            return false;
+        };
+        let next = Some(persistent);
+        if tab.persistent == next {
+            return false;
+        }
+        tab.persistent = next;
+        true
+    }
+
+    /// Le changement du réglage global s'applique à tous les onglets.
+    pub fn clear_persistent_overrides(&mut self) -> bool {
+        let mut changed = false;
+        for tab in &mut self.tabs {
+            changed |= tab.persistent.take().is_some();
+        }
+        changed
+    }
+
     fn tab_mut(&mut self, id: i32) -> Option<&mut Tab> {
         self.tabs.iter_mut().find(|tab| tab.id == id)
     }
@@ -192,6 +225,7 @@ impl Tabs {
             title: page_name(url, title),
             url: url.into(),
             group_id,
+            persistent: None,
             navigation: vec![url.into()],
             position: 0,
         });
@@ -610,6 +644,27 @@ mod tests {
         assert!(tabs.close(second));
         assert_eq!(tabs.active().unwrap().url, "");
         assert!(!tabs.close(999));
+    }
+
+    #[test]
+    fn per_tab_persistence_overrides_follow_or_replace_the_global_default() {
+        let mut tabs = Tabs::default();
+        let first = tabs.active_id().unwrap();
+        let second = tabs.add("https://example.com/", "Second", 0).unwrap();
+        assert!(tabs.effective_persistent(first, true));
+        assert!(!tabs.effective_persistent(first, false));
+        assert!(tabs.set_tab_persistent(first, false));
+        assert!(!tabs.effective_persistent(first, true));
+        assert!(!tabs.set_tab_persistent(first, false));
+        assert!(tabs.effective_persistent(second, true));
+        let json = serde_json::to_string(&tabs.snapshot()).unwrap();
+        let restored: Tabs = serde_json::from_str(&json).unwrap();
+        restored.validate().unwrap();
+        assert_eq!(restored.tab_by_id(first).unwrap().persistent, Some(false));
+        assert!(tabs.clear_persistent_overrides());
+        assert!(tabs.effective_persistent(first, true));
+        assert!(!tabs.clear_persistent_overrides());
+        assert!(!tabs.set_tab_persistent(999, true));
     }
 
     #[test]

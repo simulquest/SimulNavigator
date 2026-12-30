@@ -73,6 +73,12 @@ impl Browser {
             }
         });
         let weak = Rc::downgrade(self);
+        ui.on_toggle_browser_tab_persistent(move |id| {
+            if let Some(browser) = weak.upgrade() {
+                browser.toggle_tab_persistent(id);
+            }
+        });
+        let weak = Rc::downgrade(self);
         ui.on_close_browser_tab(move |id| {
             if let Some(browser) = weak.upgrade() {
                 browser.hide_category_actions();
@@ -184,6 +190,7 @@ impl Browser {
             return;
         };
         let tabs = self.tabs.borrow();
+        let default_persistent = self.preferences.borrow().persistent_tabs;
         let mut rows = Vec::new();
         let ungrouped = (!tabs.ungrouped_hidden)
             .then(|| (0, tabs.ungrouped_name.as_str(), tabs.ungrouped_collapsed));
@@ -202,6 +209,7 @@ impl Browser {
                 count: count as i32,
                 selected: false,
                 separator: has_category,
+                persistent: false,
             });
             has_category = true;
             if !collapsed {
@@ -217,6 +225,7 @@ impl Browser {
                             count: 0,
                             selected: tabs.active_id() == Some(tab.id),
                             separator: false,
+                            persistent: tab.persistent.unwrap_or(default_persistent),
                         }),
                 );
             }
@@ -243,6 +252,43 @@ impl Browser {
         );
         drop(tabs);
         self.sync_extensions_snapshot();
+    }
+
+    /// Bascule la persistance de cet onglet uniquement : en veille, son adresse
+    /// reste enregistrée mais sa WebView est libérée (immédiatement si l'onglet
+    /// est inactif, au prochain changement d'onglet s'il est affiché).
+    pub fn toggle_tab_persistent(&self, id: i32) {
+        let default_persistent = self.preferences.borrow().persistent_tabs;
+        let Some(current) = self
+            .tabs
+            .borrow()
+            .tab_by_id(id)
+            .map(|tab| tab.persistent.unwrap_or(default_persistent))
+        else {
+            return;
+        };
+        let next = !current;
+        if !self.tabs.borrow_mut().set_tab_persistent(id, next) {
+            return;
+        }
+        let active = self.active_tab_id() == Some(id);
+        if next {
+            self.tabs_error(
+                "Onglet maintenu en mémoire : la page ne sera pas rechargée au changement d'onglet.",
+            );
+        } else {
+            self.invalidate_tab_preview(id);
+            if !active {
+                self.dispose_tab_webview(id);
+            }
+            self.tabs_error(if active {
+                "Onglet mis en veille : adresse conservée ; la page sera déchargée au prochain changement d'onglet."
+            } else {
+                "Onglet mis en veille : adresse conservée, page déchargée."
+            });
+        }
+        self.save_tabs();
+        self.refresh_tabs();
     }
 
     pub fn open_background_tab(&self, url: &str, title: &str) {
@@ -414,14 +460,14 @@ impl Browser {
         self.load_active_tab_inner(false);
     }
 
-    /// Ferme un onglet. Si l'onglet actif est fermé sans onglets persistants,
-    /// sa WebView est réutilisée pour l'onglet suivant avant tout nettoyage.
+    /// Ferme un onglet. Si l'onglet actif est fermé en veille, sa WebView est
+    /// réutilisée pour l'onglet suivant avant tout nettoyage.
     pub(crate) fn close_browser_tab(&self, id: i32) {
         self.invalidate_tab_preview(id);
+        let closed_persistent = self.tab_persistent(id);
         let active_closed = self.tabs.borrow_mut().close(id);
-        let persistent = self.preferences.borrow().persistent_tabs;
         let has_next = self.tabs.borrow().active_id().is_some();
-        if active_closed && !persistent && has_next {
+        if active_closed && !closed_persistent && has_next {
             self.load_active_tab();
             // Sans effet si la WebView a été réutilisée ; nettoie sinon.
             self.dispose_tab_webview(id);
@@ -448,7 +494,7 @@ impl Browser {
         let Some((id, url, title)) = target else {
             return;
         };
-        let persistent = self.preferences.borrow().persistent_tabs;
+        let persistent = self.tab_persistent(id);
         let previous_id = self.loaded_tab_id.get();
         self.navigation_timer.stop();
         self.hide_tab_preview();
@@ -466,16 +512,13 @@ impl Browser {
                         );
                     }
                 }
-            }
-            if !persistent {
-                // Onglets non persistants : conserver une seule WebView, mais la
-                // réutiliser pour le nouvel onglet au lieu de la détruire et d'en
-                // recréer une (création WebView2 très coûteuse sur le thread UI).
-                if let Some(previous) = previous_id {
+                if !self.tab_persistent(previous) {
+                    // Onglet en veille : réutiliser sa WebView pour le nouvel onglet
+                    // au lieu de la détruire et d'en recréer une.
                     self.reuse_webview_for_tab(previous, id);
                 }
-                self.evict_non_active_webviews();
             }
+            self.evict_inactive_non_persistent_webviews();
             self.navigation.take();
             self.pending_navigation.borrow_mut().take();
             self.loaded_tab_id.set(Some(id));

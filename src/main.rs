@@ -888,6 +888,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
     let weak = Rc::downgrade(&browser);
+    ui.on_open_download_file(move |id| {
+        if let Some(browser) = weak.upgrade() {
+            browser.open_download_file(id);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_open_download_location(move |id| {
+        if let Some(browser) = weak.upgrade() {
+            browser.reveal_download_file(id);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_delete_download(move |id| {
+        if let Some(browser) = weak.upgrade() {
+            browser.delete_download_file(id);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
     browser.assistant.on_send(move |prompt| {
         if let Some(browser) = weak.upgrade() {
             browser.request_page_chat(prompt.to_string());
@@ -2023,7 +2041,14 @@ impl Browser {
                 .set(microphone, camera, display_capture);
             ui.set_media_permissions_status("Autorisations mises à jour pour les prochaines demandes. Fermez les pages en cours de capture pour arrêter leurs flux.".into());
             if was_persistent && !persistent_now {
+                self.tabs.borrow_mut().clear_persistent_overrides();
                 self.evict_non_active_webviews();
+                self.save_tabs();
+                self.refresh_tabs();
+            } else if was_persistent != persistent_now {
+                self.tabs.borrow_mut().clear_persistent_overrides();
+                self.save_tabs();
+                self.refresh_tabs();
             }
             let mut prefs = self.preferences.borrow_mut();
             let custom_available = prefs.custom_theme.is_some();
@@ -2378,6 +2403,47 @@ impl Browser {
             }).into());
             self.sync_web_visibility();
             self.sync_extensions_snapshot();
+        }
+    }
+
+    fn open_download_file(&self, id: i32) {
+        let Some(hwnd) = self.window_handle() else {
+            return;
+        };
+        match self.downloads.open_file(hwnd, id) {
+            Ok(()) => self.refresh_downloads(),
+            Err(error) => {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.set_download_status(format!("Ouverture impossible : {error}").into());
+                }
+            }
+        }
+    }
+
+    fn reveal_download_file(&self, id: i32) {
+        let Some(hwnd) = self.window_handle() else {
+            return;
+        };
+        match self.downloads.reveal_file(hwnd, id) {
+            Ok(()) => self.refresh_downloads(),
+            Err(error) => {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.set_download_status(
+                        format!("Ouverture de l'emplacement impossible : {error}").into(),
+                    );
+                }
+            }
+        }
+    }
+
+    fn delete_download_file(&self, id: i32) {
+        match self.downloads.delete_file(id) {
+            Ok(()) => self.refresh_downloads(),
+            Err(error) => {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.set_download_status(format!("Suppression impossible : {error}").into());
+                }
+            }
         }
     }
 
@@ -3153,6 +3219,11 @@ impl Browser {
         self.tabs.borrow().active_id()
     }
 
+    pub(crate) fn tab_persistent(&self, tab_id: i32) -> bool {
+        let default = self.preferences.borrow().persistent_tabs;
+        self.tabs.borrow().effective_persistent(tab_id, default)
+    }
+
     pub(crate) fn runtime_for(&self, tab_id: i32) -> Option<Rc<TabRuntime>> {
         self.contents.borrow().get(&tab_id).cloned()
     }
@@ -3820,9 +3891,14 @@ impl Browser {
             return;
         }
         self.preferences.borrow_mut().persistent_tabs = enabled;
+        // Le réglage global devient la référence pour tous les onglets.
+        if self.tabs.borrow_mut().clear_persistent_overrides() {
+            self.save_tabs();
+        }
         if was_enabled && !enabled {
             self.evict_non_active_webviews();
         }
+        self.refresh_tabs();
         let saved = self.persist_preferences();
         ui.set_preferences_status(if enabled {
             if saved {
@@ -3865,6 +3941,20 @@ impl Browser {
             .keys()
             .copied()
             .filter(|id| Some(*id) != active)
+            .collect();
+        for id in ids {
+            self.dispose_tab_webview(id);
+        }
+    }
+
+    pub(crate) fn evict_inactive_non_persistent_webviews(&self) {
+        let active = self.active_tab_id();
+        let ids: Vec<i32> = self
+            .contents
+            .borrow()
+            .keys()
+            .copied()
+            .filter(|id| Some(*id) != active && !self.tab_persistent(*id))
             .collect();
         for id in ids {
             self.dispose_tab_webview(id);
