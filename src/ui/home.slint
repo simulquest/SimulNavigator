@@ -82,6 +82,8 @@ component ShortcutTile inherits Rectangle {
     in property <length> tile-radius: 22px;
     callback open;
     callback remove;
+    // Retourne vrai si le défilement a été consommé par la pagination.
+    callback scroll(length) -> bool;
     Glass {
         x: (parent.width - self.width) / 2;
         y: touch.has-hover || keys.has-focus ? -2px : 0px;
@@ -107,7 +109,15 @@ component ShortcutTile inherits Rectangle {
                 return reject;
             }
         }
-        touch := TouchArea { mouse-cursor: pointer; clicked => { keys.focus(); root.open(); } }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { keys.focus(); root.open(); }
+            scroll-event(event) => {
+                if event.delta-y != 0 && root.scroll(event.delta-y) { return accept; }
+                if event.delta-x != 0 && root.scroll(event.delta-x) { return accept; }
+                reject
+            }
+        }
     }
     Text {
         y: 70px; width: parent.width; height: 16px;
@@ -116,7 +126,9 @@ component ShortcutTile inherits Rectangle {
         accessible-role: none;
     }
     close-btn := Rectangle {
-        property <bool> show: touch.has-hover || keys.has-focus || close-keys.has-focus;
+        // Inclure le survol de la croix elle-même : sinon elle disparaît dès que
+        // le pointeur la touche, ce qui empêche de cliquer dessus.
+        property <bool> show: touch.has-hover || keys.has-focus || close-keys.has-focus || close-touch.has-hover;
         x: parent.width - 26px; y: -6px; width: 24px; height: 24px;
         border-radius: 12px;
         border-width: close-keys.has-focus ? 1px : 0px;
@@ -134,14 +146,13 @@ component ShortcutTile inherits Rectangle {
             accessible-role: none;
         }
         close-keys := FocusScope {
-            enabled: touch.has-hover;
             key-pressed(event) => {
                 if event.text == "\n" || event.text == " " { root.remove(); return accept; }
                 return reject;
             }
         }
         close-touch := TouchArea {
-            enabled: parent.show; mouse-cursor: pointer;
+            mouse-cursor: pointer;
             clicked => { close-keys.focus(); root.remove(); }
         }
     }
@@ -173,8 +184,23 @@ export component HomePanel inherits Rectangle {
     private property <int> shortcut-items: root.shortcuts.length + 1;
     private property <int> shortcut-pages: max(1, ceil(root.shortcut-items / root.tile-columns));
     private property <int> current-page: 0;
+    private property <length> shortcut-scroll-accum: 0px;
     changed shortcut-pages => {
         if root.current-page >= root.shortcut-pages { root.current-page = max(0, root.shortcut-pages - 1); }
+    }
+    // Molette au-dessus des raccourcis : un cran (≈ 60 px) fait défiler
+    // d'une page vers la gauche ou la droite.
+    function scroll-shortcuts(delta: length) -> bool {
+        if root.shortcut-pages <= 1 { return false; }
+        root.shortcut-scroll-accum += delta;
+        if root.shortcut-scroll-accum >= 50px {
+            root.shortcut-scroll-accum = 0px;
+            if root.current-page < root.shortcut-pages - 1 { root.current-page += 1; }
+        } else if root.shortcut-scroll-accum <= -50px {
+            root.shortcut-scroll-accum = 0px;
+            if root.current-page > 0 { root.current-page -= 1; }
+        }
+        return true;
     }
     // Colonne centrée en VerticalLayout (structure de la maquette) : salutation,
     // slogan, rangées de raccourcis centrées, puis la liste de 520 px.
@@ -201,6 +227,15 @@ export component HomePanel inherits Rectangle {
                 height: 42px + 96px + (root.shortcut-pages > 1 ? 26px : 0px);
                 clip: true;
                 property <length> page-width: self.width;
+                // Zone vide autour des tuiles : la molette y pilote aussi la pagination.
+                TouchArea {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    scroll-event(event) => {
+                        if event.delta-y != 0 && root.scroll-shortcuts(event.delta-y) { return accept; }
+                        if event.delta-x != 0 && root.scroll-shortcuts(event.delta-x) { return accept; }
+                        reject
+                    }
+                }
                 track := Rectangle {
                     x: -root.current-page * shortcuts-area.page-width;
                     y: 0px;
@@ -216,6 +251,7 @@ export component HomePanel inherits Rectangle {
                         tile-radius: root.tile-radius;
                         open => { root.open-url(site.url); }
                         remove => { root.delete-shortcut(site.url); }
+                        scroll(dy) => { return root.scroll-shortcuts(dy); }
                     }
                     Rectangle {
                         x: floor(root.shortcuts.length / root.tile-columns) * shortcuts-area.page-width + (shortcuts-area.page-width - min(root.tile-columns, root.shortcut-items - floor(root.shortcuts.length / root.tile-columns) * root.tile-columns) * 90px) / 2 + mod(root.shortcuts.length, root.tile-columns) * 90px;
@@ -246,7 +282,15 @@ export component HomePanel inherits Rectangle {
                                     return reject;
                                 }
                             }
-                            add-touch := TouchArea { mouse-cursor: pointer; clicked => { add-keys.focus(); root.editing = true; } }
+                            add-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { add-keys.focus(); root.editing = true; }
+                                scroll-event(event) => {
+                                    if event.delta-y != 0 && root.scroll-shortcuts(event.delta-y) { return accept; }
+                                    if event.delta-x != 0 && root.scroll-shortcuts(event.delta-x) { return accept; }
+                                    reject
+                                }
+                            }
                         }
                         Text {
                             y: 70px; width: parent.width; height: 16px;
@@ -270,7 +314,15 @@ export component HomePanel inherits Rectangle {
                         accessible-role: button;
                         accessible-label: "Page " + (page + 1) + " sur " + root.shortcut-pages + " des raccourcis";
                         accessible-action-default => { root.current-page = page; }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.current-page = page; } }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.current-page = page; }
+                            scroll-event(event) => {
+                                if event.delta-y != 0 && root.scroll-shortcuts(event.delta-y) { return accept; }
+                                if event.delta-x != 0 && root.scroll-shortcuts(event.delta-x) { return accept; }
+                                reject
+                            }
+                        }
                     }
                 }
             }

@@ -2,6 +2,14 @@
 
 Ce journal sert de secours hors ligne à l’onglet **Nouveautés** ouvert après une mise à jour. Les notes publiées sur GitHub restent prioritaires lorsqu’elles sont disponibles.
 
+## 0.4.6 — 30 décembre 2026
+
+### Corrections
+- **Suppression des raccourcis** : la croix « × » sur une tuile de raccourci enregistré est désormais cliquable. Elle reste affichée tant que le pointeur la survole, ce qui permet de supprimer le site ajouté.
+
+### Nouveautés
+- **Molette sur les raccourcis** : quand le pointeur est dans la zone des raccourcis de l’accueil, la molette fait défiler les pages de raccourcis vers la gauche ou la droite au lieu de faire défiler la page.
+
 ## 0.4.5 — 29 décembre 2026
 
 ### Nouveautés

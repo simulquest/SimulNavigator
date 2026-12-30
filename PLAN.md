@@ -1,4 +1,11 @@
-# SimulNavigator 0.4.5 — Plan d’implémentation et validation
+# SimulNavigator 0.4.6 — Plan d’implémentation et validation
+
+## Version 0.4.6 — raccourcis de l’accueil
+
+- [x] Croix de suppression des raccourcis cliquable : la croix reste visible lorsque le pointeur la survole et son `TouchArea` n’est plus désactivé quand elle est masquée.
+- [x] Molette dans la zone des raccourcis : pagination horizontale des raccourcis (accumulation d’environ 50 px par page, défilement vertical et horizontal du trackpad), sans défilement vertical de l’accueil ; une seule page laisse le défilement normal.
+- [x] Compilation Slint validée (`cargo check` du harnais Slint).
+- [x] Compilation release Windows x64 (`cargo xwin build --locked --release --target x86_64-pc-windows-msvc`) : `SimulNavigator.exe`, 39 672 320 octets, SHA-256 `e544f142dfc13af6db173ca7a9a645cd0b9d881ac8f976b179a36bca168f67ce`.
 
 ## Version 0.4.5 — onglet « Nouveautés » après mise à jour
 
