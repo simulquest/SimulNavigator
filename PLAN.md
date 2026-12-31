@@ -8,6 +8,7 @@
 - [x] Tests unitaires ajoutés pour le script Twitch, l’injection supplémentaire et la suppression ciblée d’une entrée d’historique.
 - [x] `cargo fmt --check`, `git diff --check`, `cargo xwin check --offline --target x86_64-pc-windows-msvc --all-targets` et compilation release Windows x64 réussis.
 - [x] Compilation release Windows x64 (`cargo xwin build --locked --release --target x86_64-pc-windows-msvc -j 4`) : `SimulNavigator.exe`, 39 956 992 octets, SHA-256 `6d879ce8cb6c843cd4fe8c9f760ba508e93263983caa18b2702d9ea8bd4985f2`.
+- [x] Publication de la release GitHub `v0.4.8` avec `SimulNavigator.exe` (Latest) : https://github.com/simulquest/SimulNavigator/releases/tag/v0.4.8 ; SHA-256 du fichier téléchargé identique (`6d879ce8cb6c843cd4fe8c9f760ba508e93263983caa18b2702d9ea8bd4985f2`).
 
 ## Version 0.4.7 — téléchargements et veille par onglet
 
