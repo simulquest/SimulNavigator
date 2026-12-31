@@ -1050,6 +1050,10 @@ impl Browser {
                     &title,
                     chrono::Local::now().timestamp().max(0) as u64,
                 );
+                browser
+                    .dismissed_suggestions
+                    .borrow_mut()
+                    .remove(&url.to_lowercase());
                 browser.history_result(result);
                 browser.refresh_history();
                 browser.schedule_tab_preview_capture(tab_id);

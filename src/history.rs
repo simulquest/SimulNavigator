@@ -82,6 +82,16 @@ impl History {
         Ok(())
     }
 
+    /// Supprime une page précise de l'historique (croix d'une suggestion).
+    pub fn remove(&mut self, url: &str) -> io::Result<()> {
+        let before = self.entries.len();
+        self.entries.retain(|entry| entry.url != url);
+        if self.entries.len() != before {
+            self.save()?;
+        }
+        Ok(())
+    }
+
     pub fn matching<'a>(&'a self, query: &str) -> impl Iterator<Item = &'a Entry> {
         let query = query.trim().to_lowercase();
         self.entries.iter().filter(move |entry| {
@@ -223,6 +233,23 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(history.filtered("").len(), MAX_ENTRIES);
+    }
+
+    #[test]
+    fn removing_one_entry_keeps_the_others() {
+        let mut history = History::memory_only();
+        history
+            .record("https://example.com/a", "Page A", 1)
+            .unwrap();
+        history
+            .record("https://example.com/b", "Page B", 2)
+            .unwrap();
+        history.remove("https://example.com/a").unwrap();
+        assert_eq!(history.filtered("").len(), 1);
+        assert_eq!(history.filtered("")[0].url, "https://example.com/b");
+        // Retirer une URL absente reste sans effet.
+        history.remove("https://example.com/absente").unwrap();
+        assert_eq!(history.filtered("").len(), 1);
     }
 
     #[test]

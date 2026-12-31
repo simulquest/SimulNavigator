@@ -253,7 +253,8 @@ si le cast échoue), filtre `"*"` / `ALL` / `ALL_SOURCES`, handler
   (patron temp+rename de `storage.rs`, hors `write_json` plafonné à 4 Mio — écrire le
   texte brut), conservation de la dernière bonne liste en cas d'échec.
 - `data_dir/adblock/` : `easylist.txt`, `easyprivacy.txt`, `liste_fr.txt`,
-  `engine-<version-du-crate>.dat` (`Engine::serialize()`), `resources.json` (phase 2).
+  `engine-<version-du-crate>.dat` (`Engine::serialize()`), `resources.json` (phase 2),
+  `twitch-vaft.js` (script vaft Twitch téléchargé et mis en cache).
   Démarrage rapide par `deserialize()` du `.dat` ; tout échec → reconstruction depuis les
   `.txt` cachés ; première utilisation hors-ligne → mini-liste embarquée de secours.
 - Construction de l'`Engine` sur le thread de fond (config `Send` §3) puis bascule sur le
@@ -269,7 +270,7 @@ si le cast échoue), filtre `"*"` / `ALL` / `ALL_SOURCES`, handler
 pub adblock_enabled: bool,        // défaut true
 pub adblock_aggressive: bool,     // défaut false (Standard)
 pub adblock_allowlist: Vec<String>, // hôtes/eTLD+1 désactivés site par site
-pub adblock_lists: Vec<String>,   // ids activés : easylist, easyprivacy, liste_fr, ubo_filters, ubo_quick, ubo_unbreak…
+pub adblock_lists: Vec<String>,   // ids activés : easylist, easyprivacy, liste_fr, ubo_filters, ubo_quick, ubo_unbreak, ubo_lite…
 ```
 
 UI minimale (sections **Général**, `browser.slint:615`) : interrupteur global « Bloqueur
@@ -508,6 +509,29 @@ Journal `adblock.log` de l'utilisateur : phase 0 confirmée en réel (152 874 r�
   du crate ; YouTube peut modifier ses réponses ou ajouter des contre-mesures. Le
   blocage des pubs vidéo repose sur les listes uBlock à jour et leurs scriptlets, sans
   garantie absolue (les pubs purement first-party/SSAI peuvent résister).
+
+### Correctif Spotify et Twitch (31/12/2026)
+
+- **Spotify** : les publicités audio sont servies avec le même flux que les morceaux ;
+  les listes EasyList se contentent de `$generichide` et ne bloquent pas les créneaux
+  pub. La liste *uBO Lite* (`ubo_lite`, officielle uBlock Origin) entre au catalogue et
+  dans les listes par défaut (migration transparente des préférences existantes) ; elle
+  fournit les scriptlets `trusted-json-edit-fetch-response` / `trusted-replace-argument`
+  qui remplacent les réponses `/track-playback` des pistes `spotify:ad:` par un média
+  neutre, ainsi que l'exception média associée. `ubo_lite` est parsée avec
+  `PermissionMask::from_bits(1)` comme les autres listes uBlock de confiance.
+- **Twitch** : EasyList ne masque que les bannières, pas les pubs vidéo insérées côté
+  serveur (SSAI). Le script communautaire *vaft* (fork maintenu `Helli24/TwitchAdSolutions`,
+  licence MIT, variante uBlock Origin) est téléchargé et mis en cache comme une liste
+  (`twitch-vaft.js`, ETag/Last-Modified, contrôle de taille et de contenu), puis injecté
+  document-start sur `twitch.tv` et ses sous-domaines en complément des listes. Il
+  bascule le lecteur sur un flux sans pub pendant les coupures. Une nouvelle version
+  téléchargée recharge une fois les onglets Twitch ouverts.
+- **Cache moteur** : version `v7` pour forcer la reconstruction avec `ubo_lite`.
+- **Limites** : `$replace=` et le filtrage HTML restent ignorés par le crate ; le
+  contournement Twitch dépend d'un script tiers maintenu hors du dépôt et Spotify comme
+  Twitch peuvent modifier leurs réponses à tout moment. En cas de panne, désactiver le
+  bloqueur pour le site.
 
 ## 7. Sources principales
 

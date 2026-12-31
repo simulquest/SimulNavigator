@@ -50,6 +50,7 @@ pub fn default_adblock_lists() -> Vec<String> {
         "ubo_filters".into(),
         "ubo_quick".into(),
         "ubo_unbreak".into(),
+        "ubo_lite".into(),
     ]
 }
 

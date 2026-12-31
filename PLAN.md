@@ -1,4 +1,13 @@
-# SimulNavigator 0.4.7 — Plan d’implémentation et validation
+# SimulNavigator 0.4.8 — Plan d’implémentation et validation
+
+## Version 0.4.8 — Spotify, Twitch et suppression des suggestions
+
+- [x] Bloqueur Spotify : ajout de la liste officielle `ubo_lite` aux listes par défaut et à la migration des préférences existantes, avec scriptlets `trusted-*` pour neutraliser les pistes `spotify:ad:` ; cache moteur porté en `v7`.
+- [x] Bloqueur Twitch : téléchargement/mise en cache validée du script communautaire vaft (fork Helli24, MIT) et injection document-start sur `twitch.tv`, avec rechargement unique des onglets Twitch lors d’une mise à jour du script.
+- [x] Suggestions d’adresse : croix de suppression au survol d’une proposition ; retrait ciblé de l’historique, masquage des propositions issues des onglets sans fermer ces onglets, retour du focus au champ d’adresse.
+- [x] Tests unitaires ajoutés pour le script Twitch, l’injection supplémentaire et la suppression ciblée d’une entrée d’historique.
+- [x] `cargo fmt --check`, `git diff --check`, `cargo xwin check --offline --target x86_64-pc-windows-msvc --all-targets` et compilation release Windows x64 réussis.
+- [x] Compilation release Windows x64 (`cargo xwin build --locked --release --target x86_64-pc-windows-msvc -j 4`) : `SimulNavigator.exe`, 39 956 992 octets, SHA-256 `6d879ce8cb6c843cd4fe8c9f760ba508e93263983caa18b2702d9ea8bd4985f2`.
 
 ## Version 0.4.7 — téléchargements et veille par onglet
 

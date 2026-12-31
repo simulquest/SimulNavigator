@@ -2,6 +2,14 @@
 
 Ce journal sert de secours hors ligne à l’onglet **Nouveautés** ouvert après une mise à jour. Les notes publiées sur GitHub restent prioritaires lorsqu’elles sont disponibles.
 
+## 0.4.8 — 31 décembre 2026
+
+### Nouveautés
+- **Suppression des suggestions d’adresse** : au survol d’une proposition sous la barre d’adresse, une croix permet de la supprimer. L’entrée correspondante est retirée de l’historique et, pour une proposition issue d’un onglet sauvegardé, masquée sans fermer l’onglet.
+
+### Corrections
+- **Bloqueur de publicités Spotify et Twitch** : Spotify utilise désormais les scriptlets de la liste uBlock Lite qui neutralisent les pistes publicitaires (`spotify:ad:`), et Twitch charge le script communautaire vaft pour contourner les publicités vidéo insérées pendant les directs. La liste uBlock Lite est ajoutée automatiquement aux listes par défaut des installations existantes.
+
 ## 0.4.7 — 30 décembre 2026
 
 ### Nouveautés

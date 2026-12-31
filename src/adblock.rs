@@ -4,10 +4,11 @@
 //! WebView2 via `WebResourceRequested` : quand une requête est bloquée, on pose une
 //! réponse synthétique (`SetResponse`) — WebView2 n'expose pas d'annulation de requête.
 //! Listes EasyList/EasyPrivacy/Liste FR et listes uBlock officielles (dont
-//! Quick fixes/Unbreak de confiance) téléchargées en arrière-plan (ETag + cache),
-//! moteur compilé hors thread UI puis basculé via un canal drainé par un timer.
-//! Cosmétique document-start, masquage générique, procédural et scriptlets
-//! (voir docs/adblock.md).
+//! Quick fixes/Unbreak et uBO Lite pour Spotify) téléchargées en arrière-plan
+//! (ETag + cache), moteur compilé hors thread UI puis basculé via un canal drainé
+//! par un timer. Cosmétique document-start, masquage générique, procédural et
+//! scriptlets (voir docs/adblock.md). Script vaft Twitch (MIT) téléchargé et
+//! injecté document-start sur twitch.tv pour neutraliser les pubs SSAI.
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -52,7 +53,8 @@ use crate::BrowserWindow;
 /// `v4` : uBlock filters en permission « trusted » (scriptlets YouTube).
 /// `v5` : Quick fixes/Unbreak de confiance par défaut + conditionnels uBO prétraités.
 /// `v6` : ressources scriptlets Brave valides + globale `scriptletGlobals` injectée.
-const ENGINE_CACHE_FILE: &str = "engine-adblock-0.14.0-v6.dat";
+/// `v7` : uBO Lite (scriptlets Spotify) dans les listes par défaut.
+const ENGINE_CACHE_FILE: &str = "engine-adblock-0.14.0-v7.dat";
 const META_FILE: &str = "meta.json";
 const MAX_LIST_BYTES: u64 = 16 * 1024 * 1024;
 const USER_AGENT: &str = "SimulNavigator/0.1 (listes de filtrage)";
@@ -105,6 +107,13 @@ const CATALOG: &[(&str, &str, &str, &str)] = &[
         "ubo-unbreak.txt",
         "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
     ),
+    // Règles et scriptlets Spotify du projet uBlock (liste uBO Lite).
+    (
+        "ubo_lite",
+        "uBlock Lite",
+        "ubo-lite.txt",
+        "https://ublockorigin.github.io/uAssets/filters/ubol-filters.txt",
+    ),
 ];
 
 /// Ressources scriptlets/`$redirect` pré-générées du dépôt Brave `adblock-rust`
@@ -115,6 +124,15 @@ const RESOURCES_URL: &str =
     "https://raw.githubusercontent.com/brave/adblock-rust/v0.14.0/data/brave/brave-resources.json";
 const RESOURCES_FILE: &str = "resources.json";
 const MAX_RESOURCES_BYTES: u64 = 10 * 1024 * 1024;
+
+/// Script vaft de TwitchAdSolutions (fork maintenu Helli24, MIT) : neutralise les
+/// pubs Twitch insérées côté serveur (SSAI) en basculant sur un flux sans pub
+/// pendant les coupures. Téléchargé à l'exécution comme les listes, jamais embarqué.
+const TWITCH_SCRIPT_URL: &str =
+    "https://raw.githubusercontent.com/Helli24/TwitchAdSolutions/master/vaft/vaft-ublock-origin.js";
+const TWITCH_SCRIPT_FILE: &str = "twitch-vaft.js";
+const MAX_TWITCH_SCRIPT_BYTES: u64 = 2 * 1024 * 1024;
+const MIN_TWITCH_SCRIPT_BYTES: usize = 20_000;
 
 /// Filet hors-ligne du tout premier lancement (avant le premier téléchargement réussi)
 /// ou si toutes les listes sont injoignables sans cache : domaines publicitaires évidents.
@@ -156,11 +174,12 @@ const DEFAULT_LIST_IDS: &[&str] = &[
     "ubo_filters",
     "ubo_quick",
     "ubo_unbreak",
+    "ubo_lite",
 ];
 
 /// Listes uBlock officielles autorisées à injecter les scriptlets `trusted-*`
 /// (permission bit 1 des ressources, comme le catalogue de confiance de Brave).
-const TRUSTED_LIST_IDS: &[&str] = &["ubo_filters", "ubo_quick", "ubo_unbreak"];
+const TRUSTED_LIST_IDS: &[&str] = &["ubo_filters", "ubo_quick", "ubo_unbreak", "ubo_lite"];
 
 fn is_trusted_list(id: &str) -> bool {
     TRUSTED_LIST_IDS.contains(&id)
@@ -169,7 +188,8 @@ fn is_trusted_list(id: &str) -> bool {
 impl Config {
     pub fn from_preferences(prefs: &crate::preferences::Preferences) -> Self {
         // Migration install existante : les préférences enregistrées avant
-        // l'ajout des listes uBlock de confiance les reçoivent (scriptlets YouTube).
+        // l'ajout des listes uBlock de confiance les reçoivent (scriptlets
+        // YouTube, Spotify et règles associées).
         let mut lists = prefs.adblock_lists.clone();
         if !lists.is_empty() {
             for id in TRUSTED_LIST_IDS {
@@ -263,6 +283,32 @@ fn is_youtube_host(host: &str) -> bool {
         || host.ends_with(".youtube.com")
         || host == "youtube-nocookie.com"
         || host.ends_with(".youtube-nocookie.com")
+}
+
+fn is_twitch_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    host == "twitch.tv" || host.ends_with(".twitch.tv")
+}
+
+/// Retire l'en-tête de ressource uBO (`nom mime`) et valide le script vaft.
+fn sanitize_twitch_script(text: &str) -> Option<String> {
+    let body = match text.split_once('\n') {
+        Some((first, rest)) if first.trim_start().starts_with("twitch-videoad.js") => rest,
+        _ => text,
+    };
+    if body.len() < MIN_TWITCH_SCRIPT_BYTES
+        || body.len() > MAX_TWITCH_SCRIPT_BYTES as usize
+        || !body.contains("twitchAdSolutionsVersion")
+        || !body.contains("twitch.tv")
+    {
+        return None;
+    }
+    Some(body.to_owned())
+}
+
+fn load_twitch_script(directory: &Path) -> Option<String> {
+    let text = fs::read_to_string(directory.join(TWITCH_SCRIPT_FILE)).ok()?;
+    sanitize_twitch_script(&text)
 }
 
 fn normalize_entry(entry: &str) -> String {
@@ -443,9 +489,14 @@ try{var __saInit=document.querySelectorAll('[class],[id]');for(var __j=0;__j<__s
 "##;
 
 /// Script document-start d'un hôte : CSS de masquage précoce, interpréteur
-/// procédural, observateur générique (sauf `$generichide`) et scriptlets
-/// éventuels (`injected_script`, alimenté par les ressources, phase 2).
-fn document_start_script(host: &str, res: &UrlSpecificResources) -> String {
+/// procédural, observateur générique (sauf `$generichide`), scriptlets éventuels
+/// (`injected_script`, alimenté par les ressources, phase 2) et script spécifique
+/// d'hôte (vaft Twitch pour les pubs SSAI).
+fn document_start_script(
+    host: &str,
+    res: &UrlSpecificResources,
+    extra_script: Option<&str>,
+) -> String {
     let css: String = res
         .hide_selectors
         .iter()
@@ -468,6 +519,7 @@ fn document_start_script(host: &str, res: &UrlSpecificResources) -> String {
     } else {
         GENERIC_OBSERVER_JS
     };
+    let extra = extra_script.unwrap_or_default();
     format!(
         "(function(){{if(location.hostname!=={}||window.__simulAdblock)return;\
 Object.defineProperty(window,'__simulAdblock',{{value:1}});\
@@ -479,12 +531,13 @@ if(document.documentElement)add();\
 else new MutationObserver(function(m,o){{if(document.documentElement){{o.disconnect();add();}}}}).observe(document,{{childList:true}});}}\
 {}\
 {}\
-try{{\nvar scriptletGlobals={{}};\n{}\n}}catch(e){{}}}})();",
+try{{\nvar scriptletGlobals={{}};\n{}\n{}\n}}catch(e){{}}}})();",
         encode(&host),
         encode(&css),
         procedural,
         generic,
         res.injected_script,
+        extra,
     )
 }
 
@@ -1354,6 +1407,90 @@ fn run_load(
         }
     }
 
+    // Script vaft Twitch (même cache conditionnel que les listes, clé "twitch_script").
+    {
+        let cached = directory.join(TWITCH_SCRIPT_FILE);
+        let mut request = client.get(TWITCH_SCRIPT_URL);
+        if !force && let Some(m) = meta.get("twitch_script") {
+            if let Some(etag) = &m.etag
+                && let Ok(value) = reqwest::header::HeaderValue::from_str(etag)
+            {
+                request = request.header(reqwest::header::IF_NONE_MATCH, value);
+            }
+            if let Some(last_modified) = &m.last_modified
+                && let Ok(value) = reqwest::header::HeaderValue::from_str(last_modified)
+            {
+                request = request.header(reqwest::header::IF_MODIFIED_SINCE, value);
+            }
+        }
+        match request.send() {
+            Ok(response) if response.status() == reqwest::StatusCode::NOT_MODIFIED => {
+                write_log(&directory, "script Twitch : 304 (cache conservé)");
+            }
+            Ok(response) if response.status().is_success() => {
+                let headers = response.headers().clone();
+                let mut body = Vec::new();
+                let mut limited = response.take(MAX_TWITCH_SCRIPT_BYTES + 1);
+                match limited.read_to_end(&mut body) {
+                    Ok(_) if body.len() as u64 <= MAX_TWITCH_SCRIPT_BYTES => {
+                        let text = String::from_utf8_lossy(&body);
+                        match sanitize_twitch_script(&text) {
+                            Some(script) => match atomic_write(&cached, script.as_bytes()) {
+                                Ok(()) => {
+                                    changed = true;
+                                    write_log(
+                                        &directory,
+                                        &format!(
+                                            "script Twitch : téléchargé ({} octets)",
+                                            script.len()
+                                        ),
+                                    );
+                                    let previous =
+                                        meta.get("twitch_script").cloned().unwrap_or_default();
+                                    meta.insert(
+                                        "twitch_script".into(),
+                                        ListMeta {
+                                            etag: headers
+                                                .get(reqwest::header::ETAG)
+                                                .and_then(|v| v.to_str().ok())
+                                                .map(str::to_owned)
+                                                .or(previous.etag),
+                                            last_modified: headers
+                                                .get(reqwest::header::LAST_MODIFIED)
+                                                .and_then(|v| v.to_str().ok())
+                                                .map(str::to_owned)
+                                                .or(previous.last_modified),
+                                            updated_unix: now_unix(),
+                                            rules: script.len(),
+                                        },
+                                    );
+                                }
+                                Err(error) => {
+                                    warnings.push(format!("script Twitch non enregistré : {error}"))
+                                }
+                            },
+                            None => warnings.push(
+                                "script Twitch ignoré (contenu invalide ou version inattendue)"
+                                    .into(),
+                            ),
+                        }
+                    }
+                    Ok(_) => warnings.push("script Twitch ignoré (trop volumineux)".into()),
+                    Err(error) => warnings.push(format!("script Twitch illisible : {error}")),
+                }
+            }
+            Ok(response) => warnings.push(format!(
+                "script Twitch : réponse HTTP {} (cache conservé)",
+                response.status()
+            )),
+            Err(error) => {
+                if !cached.exists() {
+                    warnings.push(format!("script Twitch injoignable : {error}"));
+                }
+            }
+        }
+    }
+
     if changed && let Ok(bytes) = serde_json::to_vec_pretty(&meta) {
         let _ = atomic_write(&meta_path, &bytes);
     }
@@ -1476,6 +1613,7 @@ pub struct Adblock {
     webviews: RefCell<std::collections::HashMap<usize, Rc<WebView>>>,
     picker_owner: Cell<Option<usize>>,
     script_nav: RefCell<std::collections::HashMap<usize, (Instant, u32)>>,
+    twitch_script: RefCell<Option<String>>,
 }
 
 struct CosmeticCache {
@@ -1519,6 +1657,7 @@ impl Adblock {
             webviews: RefCell::new(std::collections::HashMap::new()),
             picker_owner: Cell::new(None),
             script_nav: RefCell::default(),
+            twitch_script: RefCell::new(None),
         })
     }
 
@@ -1616,6 +1755,7 @@ impl Adblock {
                 config.custom_rules.clone(),
             )
         };
+        *self.twitch_script.borrow_mut() = load_twitch_script(&self.directory);
         let mut cached_preloaded = false;
         if self.engine.borrow().is_none()
             && !force
@@ -1698,6 +1838,20 @@ impl Adblock {
                         status.fallback
                     ));
                     let was_fallback = self.fallback_engine.get();
+                    let previous_script_hash = self
+                        .twitch_script
+                        .borrow()
+                        .as_deref()
+                        .map(hash_script)
+                        .unwrap_or(0);
+                    let fresh_script = load_twitch_script(&self.directory);
+                    let fresh_hash = fresh_script.as_deref().map(hash_script).unwrap_or(0);
+                    *self.twitch_script.borrow_mut() = fresh_script;
+                    let twitch_script_changed =
+                        fresh_hash != 0 && fresh_hash != previous_script_hash;
+                    if twitch_script_changed {
+                        self.log_line("script Twitch : nouvelle version chargée".into());
+                    }
                     self.fallback_engine.set(status.fallback);
                     *self.engine.borrow_mut() = Some(engine);
                     *self.cosmetic_cache.borrow_mut() = None;
@@ -1706,6 +1860,8 @@ impl Adblock {
                         // être re-demandés au vrai moteur (côté page comme côté hôte).
                         self.seen_classes.borrow_mut().clear();
                         self.seen_ids.borrow_mut().clear();
+                    }
+                    if !status.fallback || twitch_script_changed {
                         let webviews: Vec<(usize, Rc<WebView>)> = self
                             .webviews
                             .borrow()
@@ -1713,8 +1869,10 @@ impl Adblock {
                             .map(|(owner, webview)| (*owner, webview.clone()))
                             .collect();
                         for (owner, webview) in webviews {
-                            if was_fallback {
-                                let top_url = self.top_url_for(owner);
+                            let top_url = self.top_url_for(owner);
+                            let host = host_of(&top_url);
+                            let twitch_refresh = twitch_script_changed && is_twitch_host(&host);
+                            if was_fallback || twitch_refresh {
                                 if let Some((host, Some(script))) =
                                     self.cosmetic_script_for_url(&top_url, owner)
                                 {
@@ -1729,7 +1887,7 @@ impl Adblock {
                                         );
                                     }
                                     let _ = webview.evaluate_script_with_callback(&script, |_| {});
-                                    if is_youtube_host(&host) {
+                                    if is_youtube_host(&host) || is_twitch_host(&host) {
                                         let reload = format!(
                                             "if(location.hostname==={})setTimeout(function(){{location.reload();}},50);",
                                             serde_json::to_string(&host)
@@ -1737,11 +1895,16 @@ impl Adblock {
                                         );
                                         let _ =
                                             webview.evaluate_script_with_callback(&reload, |_| {});
+                                        let reason = if is_youtube_host(&host) {
+                                            "après disponibilité des listes"
+                                        } else {
+                                            "après mise à jour du script Twitch"
+                                        };
                                         self.log_line(format!(
-                                            "cosmétique : rechargement unique de {host} après disponibilité des listes"
+                                            "cosmétique : rechargement unique de {host} {reason}"
                                         ));
                                     }
-                                } else {
+                                } else if was_fallback {
                                     let _ = webview.evaluate_script_with_callback(
                                         "if(window.__saReset)window.__saReset();",
                                         |_| {},
@@ -2313,12 +2476,18 @@ s.textContent+={};}})();",
                             self.generic_active
                                 .borrow_mut()
                                 .insert(owner, generic_active);
+                            let extra = if is_twitch_host(&host) {
+                                self.twitch_script.borrow().clone()
+                            } else {
+                                None
+                            };
                             if !res.hide_selectors.is_empty()
                                 || !res.injected_script.is_empty()
                                 || !res.procedural_actions.is_empty()
                                 || !res.generichide
+                                || extra.is_some()
                             {
-                                script = Some(document_start_script(&host, &res));
+                                script = Some(document_start_script(&host, &res, extra.as_deref()));
                             }
                             *self.cosmetic_cache.borrow_mut() = Some(CosmeticCache {
                                 owner,
@@ -2788,7 +2957,7 @@ mod tests {
         assert!(res.hide_selectors.iter().any(|s| s == ".pub-banner"));
         assert!(res.hide_selectors.iter().any(|s| s == "div[data-pub]"));
         assert!(!res.generichide);
-        let script = document_start_script("example.com", &res);
+        let script = document_start_script("example.com", &res, None);
         assert!(script.contains("location.hostname!==\"example.com\""));
         assert!(script.contains(".pub-banner{display:none!important}"));
         assert!(res.procedural_actions.is_empty());
@@ -2797,6 +2966,27 @@ mod tests {
         let other = engine.url_cosmetic_resources("https://autre.example.net/page");
         assert!(!other.hide_selectors.iter().any(|s| s == ".pub-banner"));
         assert!(other.hide_selectors.iter().any(|s| s == "div[data-pub]"));
+    }
+
+    #[test]
+    fn twitch_script_sanitizing_and_extra_injection() {
+        assert!(is_twitch_host("twitch.tv"));
+        assert!(is_twitch_host("www.twitch.tv"));
+        assert!(!is_twitch_host("notwitch.tv"));
+        let mut raw = String::from(
+            "twitch-videoad.js text/javascript\n(function(){/*twitchAdSolutionsVersion twitch.tv*/",
+        );
+        raw.push_str(&"x".repeat(20_000));
+        raw.push_str("})();");
+        let cleaned = sanitize_twitch_script(&raw).expect("script vaft valide");
+        assert!(cleaned.starts_with("(function(){"));
+        assert!(!cleaned.starts_with("twitch-videoad.js"));
+        assert!(sanitize_twitch_script("trop court").is_none());
+        let engine = engine_cosmetic("www.twitch.tv##.pub-twitch\n");
+        let res = engine.url_cosmetic_resources("https://www.twitch.tv/chaine");
+        let script = document_start_script("www.twitch.tv", &res, Some(&cleaned));
+        assert!(script.contains("twitchAdSolutionsVersion"));
+        assert!(script.contains(".pub-twitch{display:none!important}"));
     }
 
     #[test]
@@ -2858,7 +3048,7 @@ mod tests {
         let engine = engine_cosmetic("example.com##div.pub:remove()\nexample.com##.x\n");
         let res = engine.url_cosmetic_resources("https://example.com/page");
         assert_eq!(res.procedural_actions.len(), 1);
-        let script = document_start_script("example.com", &res);
+        let script = document_start_script("example.com", &res, None);
         assert!(script.contains("SA1:"));
         assert!(script.contains("__saRunProcedural"));
         assert!(script.contains("__simulAdblockProcedural"));
@@ -2866,7 +3056,7 @@ mod tests {
         let engine = engine_cosmetic("@@||example.com^$generichide\nexample.com##.x\n");
         let res = engine.url_cosmetic_resources("https://example.com/page");
         assert!(res.generichide);
-        let script = document_start_script("example.com", &res);
+        let script = document_start_script("example.com", &res, None);
         assert!(!script.contains("SA1:"));
     }
 
@@ -2919,7 +3109,8 @@ mod tests {
             ),
             Some(Verdict::Block)
         );
-        // Sélection par défaut : les 6 listes, dont Quick fixes (règles YouTube).
+        // Sélection par défaut : EasyList/Privacy/FR + listes uBlock de confiance
+        // (Quick fixes pour YouTube, uBO Lite pour Spotify).
         let defaults = selected_lists(&[], &[]);
         let ids: Vec<&str> = defaults.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(
@@ -2930,7 +3121,8 @@ mod tests {
                 "liste_fr",
                 "ubo_filters",
                 "ubo_quick",
-                "ubo_unbreak"
+                "ubo_unbreak",
+                "ubo_lite"
             ]
         );
         assert_eq!(
@@ -2941,7 +3133,8 @@ mod tests {
                 "liste_fr".to_string(),
                 "ubo_filters".to_string(),
                 "ubo_quick".to_string(),
-                "ubo_unbreak".to_string()
+                "ubo_unbreak".to_string(),
+                "ubo_lite".to_string()
             ]
         );
         // Migration des préférences existantes sans les listes uBlock de confiance.

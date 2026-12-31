@@ -213,6 +213,7 @@ struct Browser {
     history_warning: RefCell<Option<String>>,
     history_model: Rc<slint::VecModel<HistoryRow>>,
     suggestion_model: Rc<slint::VecModel<SuggestionRow>>,
+    dismissed_suggestions: RefCell<std::collections::HashSet<String>>,
     settings_suggestion_model: Rc<slint::VecModel<SettingsSuggestionRow>>,
     suggestions: SuggestionsWindow,
     suggestion_timer: slint::Timer,
@@ -568,6 +569,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         history_warning: RefCell::new(history_warning),
         history_model,
         suggestion_model,
+        dismissed_suggestions: RefCell::new(std::collections::HashSet::new()),
         settings_suggestion_model,
         suggestions,
         suggestion_timer: slint::Timer::default(),
@@ -1132,6 +1134,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Some(browser) = weak.upgrade() {
             browser.hide_suggestions();
             browser.search(&url, SearchEngine::Google);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    browser.suggestions.on_remove(move |url| {
+        if let Some(browser) = weak.upgrade() {
+            browser.remove_suggestion(&url);
         }
     });
     let weak = Rc::downgrade(&browser);
@@ -2724,6 +2732,7 @@ impl Browser {
         }
         const LIMIT: usize = 8;
         let lowered = query.to_lowercase();
+        let dismissed = self.dismissed_suggestions.borrow();
         let mut seen = std::collections::HashSet::new();
         let mut rows: Vec<SuggestionRow> = Vec::new();
         {
@@ -2731,6 +2740,9 @@ impl Browser {
             for entry in history.matching(query) {
                 if rows.len() >= LIMIT {
                     break;
+                }
+                if dismissed.contains(&entry.url.to_lowercase()) {
+                    continue;
                 }
                 if seen.insert(entry.url.to_lowercase()) {
                     rows.push(SuggestionRow {
@@ -2757,6 +2769,9 @@ impl Browser {
                     || (!tab.url.to_lowercase().contains(&lowered)
                         && !tab.title.to_lowercase().contains(&lowered))
                 {
+                    continue;
+                }
+                if dismissed.contains(&tab.url.to_lowercase()) {
                     continue;
                 }
                 if seen.insert(tab.url.to_lowercase()) {
@@ -2863,6 +2878,21 @@ impl Browser {
                 }
             });
         }
+    }
+
+    /// Supprime une proposition : retire la page de l'historique et la masque
+    /// pour les suggestions issues des onglets, sans fermer ces onglets.
+    fn remove_suggestion(&self, url: &str) {
+        self.dismissed_suggestions
+            .borrow_mut()
+            .insert(url.to_lowercase());
+        let result = self.history.borrow_mut().remove(url);
+        self.history_result(result);
+        if let Some(ui) = self.ui.upgrade() {
+            self.refresh_suggestions(&ui.get_address());
+            ui.invoke_refocus_address();
+        }
+        self.refresh_history();
     }
 
     fn refresh_history(&self) {
