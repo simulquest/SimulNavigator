@@ -2,6 +2,11 @@
 
 Ce journal sert de secours hors ligne à l’onglet **Nouveautés** ouvert après une mise à jour. Les notes publiées sur GitHub restent prioritaires lorsqu’elles sont disponibles.
 
+## 0.5.1 — 1 janvier 2027
+
+### Nouveautés
+- **Dialogue des sessions au raccourci Ctrl+B** : **Ctrl+B** ouvre un dialogue plein fenêtre qui liste les profils créés, avec création d'une session par nom, suppression confirmée et bascule confirmée (redémarrage de l'application) sur place. Échap, un clic sur le voile ou le bouton « Fermer » le referme. Le raccourci est configurable et désactivable dans **Settings → Raccourcis → Sessions** (lettre au choix, jamais une lettre réservée ni la même que celles des raccourcis IA et de recherche dans la page) et fonctionne aussi depuis une page web.
+
 ## 0.5.0 — 1 janvier 2027
 
 ### Nouveautés

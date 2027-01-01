@@ -9,6 +9,14 @@
 - [x] Compilation release Windows x64 (`cargo xwin build --locked --release`) : `SimulNavigator.exe`, 40 719 872 octets, SHA-256 `5b65e7c60615ac61bf2542e73c2c20719628c54f52e96ebd7f23eba7acbc89d3`.
 - [x] Publication de la release GitHub `v0.5.0` avec `SimulNavigator.exe` (Latest) : https://github.com/simulquest/SimulNavigator/releases/tag/v0.5.0 ; SHA-256 du fichier téléchargé identique (`5b65e7c60615ac61bf2542e73c2c20719628c54f52e96ebd7f23eba7acbc89d3`). La validation Windows manuelle ci-dessus reste à effectuer.
 
+## Version 0.5.1 — dialogue des sessions au raccourci Ctrl+B
+
+- [x] Raccourci configurable `profiles_shortcut_enabled/key` (défaut Ctrl+B) dans `preferences.rs`, même validation que les raccourcis IA/recherche (`input::configured_ai_key`), doublons entre les trois lettres refusés à l'enregistrement ; action clavier 13 dans le hook commun Slint/WebView2, appliquée au démarrage, à chaque création de WebView et à l'enregistrement des préférences. Test unitaire du déclenchement et des cas désactivé/sans Ctrl/avec Alt.
+- [x] Dialogue plein fenêtre (`profile-dialog-open`, masque la WebView2 comme les dialogues de catégorie et de mise à jour) : liste des sessions avec badge « Actif », création par nom (Entrée ou bouton), suppression et bascule confirmées sur place, Échap/clic sur le voile pour fermer, Ctrl+B rouvre et referme. Réglage dans **Settings → Raccourcis → Sessions** avec cibles de recherche associées.
+- [ ] Validation Windows : Ctrl+B depuis une page web et depuis l'interface, création/suppression/bascule dans le dialogue, lettre personnalisée via Settings → Raccourcis, refus des lettres réservées et des doublons, Échap et clic sur le voile.
+- [x] Compilation release Windows x64 (`cargo xwin build --release`) : `SimulNavigator.exe`, 41 895 424 octets, SHA-256 `d3190d3e5d6a2206953d8aa48b221663ce903441a5b9e577a6d3112cdde53c47`.
+- [ ] Publication de la release GitHub `v0.5.1`.
+
 ## Version 0.4.8 — Spotify, Twitch et suppression des suggestions
 
 - [x] Bloqueur Spotify : ajout de la liste officielle `ubo_lite` aux listes par défaut et à la migration des préférences existantes, avec scriptlets `trusted-*` pour neutraliser les pistes `spotify:ad:` ; cache moteur porté en `v7`.

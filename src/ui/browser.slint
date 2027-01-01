@@ -607,6 +607,12 @@ export component BrowserWindow inherits Window {
     callback create-profile(string);
     callback switch-profile(string);
     callback delete-profile(string);
+    // Dialogue des sessions (raccourci configurable, Ctrl+B par défaut) :
+    // la WebView2 est masquée par Rust tant qu'il est ouvert, comme les
+    // dialogues de catégorie et de mise à jour.
+    in-out property <bool> profile-dialog-open: false;
+    callback profile-dialog-changed(bool);
+    changed profile-dialog-open => { root.profile-dialog-changed(root.profile-dialog-open); }
     private property <string> confirm-switch-profile-id: "";
     private property <string> confirm-switch-profile-name: "";
     private property <string> confirm-delete-profile-id: "";
@@ -701,6 +707,8 @@ export component BrowserWindow inherits Window {
     in-out property <string> ai-shortcut-key: "I";
     in-out property <bool> find-shortcut-enabled: true;
     in-out property <string> find-shortcut-key: "F";
+    in-out property <bool> profiles-shortcut-enabled: true;
+    in-out property <string> profiles-shortcut-key: "B";
     in-out property <bool> ctrl-navigation: true;
     in-out property <bool> alt-navigation: true;
 
@@ -1784,6 +1792,37 @@ export component BrowserWindow inherits Window {
                                         }
                                     }
                                 }
+                                Text { text: "Sessions"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                SettingsCard {
+                                    SettingsRow {
+                                        label: "Ouvrir les sessions (profils)";
+                                        description: root.profiles-shortcut-enabled ? "Ctrl + " + root.profiles-shortcut-key + " ouvre la liste des sessions" : "Raccourci désactivé";
+                                        highlighted: root.settings-highlight == "raccourci-sessions-switch";
+                                        SettingsSwitch {
+                                            label: "Ouvrir les sessions avec Ctrl + " + root.profiles-shortcut-key;
+                                            checked: root.profiles-shortcut-enabled;
+                                            focus-requested: root.settings-pending-focus == "raccourci-sessions-switch";
+                                            highlighted: root.settings-highlight == "raccourci-sessions-switch";
+                                            toggled(v) => { root.profiles-shortcut-enabled = v; }
+                                        }
+                                    }
+                                    SettingsDivider { }
+                                    SettingsRow {
+                                        label: "Touche";
+                                        highlighted: root.settings-highlight == "raccourci-sessions-touche";
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: "Ctrl +"; color: root.muted; font-size: 12px; vertical-alignment: center; }
+                                            SettingsKeyField {
+                                                text <=> root.profiles-shortcut-key;
+                                                label: "Lettre du raccourci sessions";
+                                                placeholder-text: "B";
+                                                enabled: root.profiles-shortcut-enabled;
+                                                focus-requested: root.settings-pending-focus == "raccourci-sessions-touche";
+                                            }
+                                        }
+                                    }
+                                }
                                 Text { text: "Navigation"; color: root.muted; font-size: 12px; font-weight: 700; }
                                 SettingsCard {
                                     SettingsRow {
@@ -2408,6 +2447,120 @@ export component BrowserWindow inherits Window {
                 }
             }
         }
+        }
+    }
+    // Dialogue des sessions : voile sombre sur toute la fenêtre, liste des
+    // profils créés avec création et suppression sur place, bascule confirmée
+    // (redémarrage). Échap ou clic sur le voile ferme ; le raccourci
+    // configurable (Ctrl+B par défaut) rouvre et referme via Rust.
+    if root.profile-dialog-open: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #030912aa;
+        TouchArea { clicked => { root.profile-dialog-open = false; root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; } }
+        profile-dialog-keys := FocusScope {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            key-pressed(event) => {
+                if event.text == Key.Escape { root.profile-dialog-open = false; root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; return accept; }
+                return reject;
+            }
+            Glass {
+                width: min(480px, parent.width - 32px);
+                height: max(300px, min(610px, profile-dialog-layout.preferred-height + 44px));
+                x: (parent.width - self.width) / 2;
+                y: max(16px, (parent.height - self.height) / 2);
+                border-radius: 28px;
+                background: Design.lightweight ? Design.panel : Design.surface.brighter(112%);
+                TouchArea { }
+                profile-dialog-layout := VerticalLayout {
+                    padding: 22px; spacing: 12px;
+                    Text { text: "Profils & sessions"; color: root.foreground; font-size: 20px; font-weight: 600; overflow: elide; accessible-role: none; }
+                    Text { text: "Profil actif : " + root.profile-name + ". Chaque session garde ses cookies, onglets, historique et mots de passe."; color: root.muted; font-size: 12px; wrap: word-wrap; }
+                    if root.confirm-switch-profile-id != "": Rectangle {
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Design.accent.with-alpha(50%);
+                        background: Design.accent.with-alpha(10%);
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            Text { text: "Basculer vers le profil « " + root.confirm-switch-profile-name + " » ? L'application va se fermer puis rouvrir sur cette session. Enregistrez vos réglages avant : les changements non enregistrés seront perdus."; color: root.foreground; font-size: 12px; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 8px; alignment: end;
+                                Button { text: "Annuler"; clicked => { root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; } }
+                                Button { text: "Basculer et redémarrer"; primary: true; accessible-label: "Confirmer la bascule vers le profil " + root.confirm-switch-profile-name; clicked => { root.switch-profile(root.confirm-switch-profile-id); root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; } }
+                            }
+                        }
+                    }
+                    if root.confirm-delete-profile-id != "": Rectangle {
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: #f09090;
+                        background: #f0909014;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            Text { text: "Supprimer définitivement le profil « " + root.confirm-delete-profile-name + " » ? Ses cookies, onglets, historique et mots de passe seront effacés. Les fichiers téléchargés ne sont pas touchés."; color: root.foreground; font-size: 12px; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 8px; alignment: end;
+                                Button { text: "Annuler"; clicked => { root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; } }
+                                Button { text: "Supprimer"; primary: true; accessible-label: "Confirmer la suppression du profil " + root.confirm-delete-profile-name; clicked => { root.delete-profile(root.confirm-delete-profile-id); root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; } }
+                            }
+                        }
+                    }
+                    ScrollView {
+                        height: min(290px, root.profile-rows.length * 56px + 2px);
+                        vertical-stretch: 0;
+                        VerticalLayout {
+                            spacing: 6px;
+                            for entry in root.profile-rows: Rectangle {
+                                height: 50px;
+                                vertical-stretch: 0;
+                                border-radius: 14px;
+                                background: entry.active ? Design.accent.with-alpha(14%) : Design.foreground.with-alpha(5%);
+                                HorizontalLayout {
+                                    padding-left: 14px; padding-right: 14px; spacing: 8px;
+                                    Text { text: entry.name; color: root.foreground; font-size: 13px; font-weight: entry.active ? 600 : 400; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; accessible-role: none; }
+                                    if entry.active: VerticalLayout {
+                                        alignment: center; spacing: 0px;
+                                        SettingsValuePill { text: "Actif"; value-width: 64px; }
+                                    }
+                                    if !entry.active: VerticalLayout {
+                                        alignment: center; spacing: 0px;
+                                        Button { text: "Basculer"; primary: true; accessible-label: "Basculer vers le profil " + entry.name + " (redémarrage)"; clicked => { root.confirm-switch-profile-id = entry.id; root.confirm-switch-profile-name = entry.name; } }
+                                    }
+                                    if entry.deletable: VerticalLayout {
+                                        alignment: center; spacing: 0px;
+                                        Button { text: "Supprimer"; accessible-label: "Supprimer le profil " + entry.name; clicked => { root.confirm-delete-profile-id = entry.id; root.confirm-delete-profile-name = entry.name; } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        DesignLineEdit {
+                            text <=> root.profile-new-name;
+                            placeholder-text: "Nom de la nouvelle session";
+                            label: "Nom de la nouvelle session";
+                            horizontal-stretch: 1;
+                            focus-requested: root.profile-dialog-open;
+                            accepted => {
+                                if root.profile-new-name != "" {
+                                    root.create-profile(root.profile-new-name);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center; spacing: 0px;
+                            Button { text: "+ Créer"; primary: true; enabled: root.profile-new-name != ""; accessible-label: "Créer la session"; clicked => { root.create-profile(root.profile-new-name); } }
+                        }
+                    }
+                    if root.profile-status != "": Text { text: root.profile-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        Button { text: "Fermer"; accessible-label: "Fermer la liste des sessions"; clicked => { root.profile-dialog-open = false; root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; } }
+                    }
+                }
+            }
         }
     }
 }

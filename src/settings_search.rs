@@ -212,6 +212,20 @@ pub const TARGETS: &[SettingTarget] = &[
         keywords: "recherche lettre raccourci ctrl touche",
     },
     SettingTarget {
+        key: "raccourci-sessions-switch",
+        label: "Ouvrir les sessions (profils)",
+        section: 4,
+        section_name: "Raccourcis",
+        keywords: "sessions profils dialogue modal raccourci ctrl b liste creer supprimer",
+    },
+    SettingTarget {
+        key: "raccourci-sessions-touche",
+        label: "Lettre du raccourci sessions",
+        section: 4,
+        section_name: "Raccourcis",
+        keywords: "sessions profils lettre raccourci ctrl touche clavier b",
+    },
+    SettingTarget {
         key: "navigation-ctrl",
         label: "Ctrl + ← / → : page précédente / suivante",
         section: 4,

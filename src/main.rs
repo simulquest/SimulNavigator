@@ -412,6 +412,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     ui.set_ai_shortcut_key(preferences.ai_shortcut_key.as_str().into());
     ui.set_find_shortcut_enabled(preferences.find_shortcut_enabled);
     ui.set_find_shortcut_key(preferences.find_shortcut_key.as_str().into());
+    ui.set_profiles_shortcut_enabled(preferences.profiles_shortcut_enabled);
+    ui.set_profiles_shortcut_key(preferences.profiles_shortcut_key.as_str().into());
     ui.set_ctrl_navigation(preferences.ctrl_navigation);
     ui.set_alt_navigation(preferences.alt_navigation);
     ui.set_history_enabled(preferences.history_enabled);
@@ -703,6 +705,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     ui.on_delete_profile(move |id| {
         if let Some(browser) = weak.upgrade() {
             browser.delete_profile(&id);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_profile_dialog_changed(move |_| {
+        if let Some(browser) = weak.upgrade() {
+            browser.sync_web_visibility();
         }
     });
     let weak = Rc::downgrade(&browser);
@@ -1412,6 +1420,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                         prefs.ctrl_navigation,
                         prefs.alt_navigation,
                     );
+                    browser.input.set_profiles_shortcut(
+                        input::configured_ai_key(
+                            prefs.profiles_shortcut_enabled,
+                            &prefs.profiles_shortcut_key,
+                        )
+                        .unwrap_or(None),
+                    );
                     drop(prefs);
                     browser.refresh_home();
                     browser.action(4);
@@ -2070,14 +2085,29 @@ impl Browser {
                     return;
                 }
             };
-            if key.is_some() && key == find_key {
+            let profiles_key = match input::configured_ai_key(
+                ui.get_profiles_shortcut_enabled(),
+                &ui.get_profiles_shortcut_key(),
+            ) {
+                Ok(value) => value,
+                Err(error) => {
+                    ui.set_preferences_status(error.into());
+                    return;
+                }
+            };
+            let same_letter = |a: Option<u16>, b: Option<u16>| a.is_some() && a == b;
+            if same_letter(key, find_key)
+                || same_letter(key, profiles_key)
+                || same_letter(find_key, profiles_key)
+            {
                 ui.set_preferences_status(
-                    "Les raccourcis IA et recherche doivent utiliser des lettres différentes."
+                    "Les raccourcis IA, recherche et sessions doivent utiliser des lettres différentes."
                         .into(),
                 );
                 return;
             }
             self.input.set_ai_shortcut(key);
+            self.input.set_profiles_shortcut(profiles_key);
             self.input.set_page_shortcuts(
                 find_key,
                 ui.get_ctrl_navigation(),
@@ -2123,6 +2153,9 @@ impl Browser {
             prefs.ai_shortcut_key = ui.get_ai_shortcut_key().trim().to_ascii_uppercase();
             prefs.find_shortcut_enabled = ui.get_find_shortcut_enabled();
             prefs.find_shortcut_key = ui.get_find_shortcut_key().trim().to_ascii_uppercase();
+            prefs.profiles_shortcut_enabled = ui.get_profiles_shortcut_enabled();
+            prefs.profiles_shortcut_key =
+                ui.get_profiles_shortcut_key().trim().to_ascii_uppercase();
             prefs.ctrl_navigation = ui.get_ctrl_navigation();
             prefs.alt_navigation = ui.get_alt_navigation();
             prefs.adblock_enabled = ui.get_adblock_enabled();
@@ -3516,6 +3549,15 @@ impl Browser {
             prefs.alt_navigation,
         );
         drop(prefs);
+        let prefs = self.preferences.borrow();
+        self.input.set_profiles_shortcut(
+            input::configured_ai_key(
+                prefs.profiles_shortcut_enabled,
+                &prefs.profiles_shortcut_key,
+            )
+            .unwrap_or(None),
+        );
+        drop(prefs);
         self.adblock.bind(&content, self.ui.clone())?;
         let runtime = Rc::new(TabRuntime::new(tab_id.clone(), content.clone()));
         self.contents.borrow_mut().insert(tab_id.get(), runtime);
@@ -3628,6 +3670,10 @@ impl Browser {
         }
         if action == 8 {
             self.open_find_bar();
+            return;
+        }
+        if action == 13 {
+            self.toggle_profile_dialog();
             return;
         }
         if action == 7 {
@@ -4005,6 +4051,22 @@ impl Browser {
             }
             Err(error) => self.set_profile_status(error),
         }
+    }
+
+    /// Ouvre ou ferme le dialogue des sessions (raccourci configurable,
+    /// Ctrl+B par défaut). La liste est relue avant chaque ouverture pour
+    /// refléter créations et suppressions de la session en cours.
+    fn toggle_profile_dialog(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        if ui.get_profile_dialog_open() {
+            ui.set_profile_dialog_open(false);
+        } else {
+            self.refresh_profiles();
+            ui.set_profile_dialog_open(true);
+        }
+        self.sync_web_visibility();
     }
 
     /// Bascule par redémarrage complet : le nouveau processus reçoit

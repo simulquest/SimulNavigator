@@ -32,6 +32,7 @@ struct Binding {
     ui: slint::Weak<BrowserWindow>,
     ai_key: Option<u16>,
     find_key: Option<u16>,
+    profiles_key: Option<u16>,
     ctrl_navigation: bool,
     alt_navigation: bool,
 }
@@ -43,6 +44,7 @@ impl InputHandler {
             ui,
             ai_key: Some(b'I' as u16),
             find_key: Some(b'F' as u16),
+            profiles_key: Some(b'B' as u16),
             ctrl_navigation: true,
             alt_navigation: true,
         });
@@ -50,6 +52,11 @@ impl InputHandler {
     pub fn set_ai_shortcut(&self, key: Option<u16>) {
         if let Some(binding) = self.0.borrow_mut().as_mut() {
             binding.ai_key = key;
+        }
+    }
+    pub fn set_profiles_shortcut(&self, key: Option<u16>) {
+        if let Some(binding) = self.0.borrow_mut().as_mut() {
+            binding.profiles_key = key;
         }
     }
     pub fn set_page_shortcuts(&self, key: Option<u16>, ctrl: bool, alt: bool) {
@@ -146,6 +153,9 @@ fn configured_action(binding: &Binding, key: u16, control: bool, alt: bool) -> O
         if binding.ai_key == Some(key) {
             return Some(7);
         }
+        if binding.profiles_key == Some(key) {
+            return Some(13);
+        }
         if binding.ctrl_navigation && key == VK_LEFT.0 {
             return Some(0);
         }
@@ -213,6 +223,41 @@ mod tests {
         assert_eq!(shortcut(VK_LEFT.0, false, true), Some(0));
         assert_eq!(shortcut(VK_RIGHT.0, false, true), Some(1));
         assert_eq!(shortcut(VK_HOME.0, false, true), Some(3));
+    }
+
+    #[test]
+    fn profiles_shortcut_opens_session_dialog() {
+        let binding = Binding {
+            parent: HWND::default(),
+            ui: slint::Weak::default(),
+            ai_key: Some(b'I' as u16),
+            find_key: Some(b'F' as u16),
+            profiles_key: Some(b'B' as u16),
+            ctrl_navigation: true,
+            alt_navigation: true,
+        };
+        assert_eq!(
+            configured_action(&binding, b'B' as u16, true, false),
+            Some(13)
+        );
+        // Sans Ctrl, avec Alt, ou raccourci désactivé : aucune interception.
+        assert_eq!(configured_action(&binding, b'B' as u16, false, false), None);
+        assert_eq!(configured_action(&binding, b'B' as u16, true, true), None);
+        let disabled = Binding {
+            profiles_key: None,
+            ..Binding {
+                parent: HWND::default(),
+                ui: slint::Weak::default(),
+                ai_key: None,
+                find_key: None,
+                profiles_key: Some(b'B' as u16),
+                ctrl_navigation: true,
+                alt_navigation: true,
+            }
+        };
+        assert_eq!(configured_action(&disabled, b'B' as u16, true, false), None);
+        // La lettre B est acceptée par la validation commune des raccourcis.
+        assert_eq!(configured_ai_key(true, "b").unwrap(), Some(b'B' as u16));
     }
 
     #[test]

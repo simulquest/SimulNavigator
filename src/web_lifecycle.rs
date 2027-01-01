@@ -289,6 +289,7 @@ impl Browser {
             && ui.get_active_tab() == 0
             && !ui.get_category_dialog_open()
             && !ui.get_update_dialog_open()
+            && !ui.get_profile_dialog_open()
             && !state.url.is_empty()
             && (!state.loading || self.content_ready.get())
             && self.pending_navigation.borrow().is_none();

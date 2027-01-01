@@ -27,6 +27,8 @@ pub struct Preferences {
     pub ai_shortcut_key: String,
     pub find_shortcut_enabled: bool,
     pub find_shortcut_key: String,
+    pub profiles_shortcut_enabled: bool,
+    pub profiles_shortcut_key: String,
     pub ctrl_navigation: bool,
     pub alt_navigation: bool,
     pub history_enabled: bool,
@@ -75,6 +77,8 @@ impl Default for Preferences {
             ai_shortcut_key: "I".into(),
             find_shortcut_enabled: true,
             find_shortcut_key: "F".into(),
+            profiles_shortcut_enabled: true,
+            profiles_shortcut_key: "B".into(),
             ctrl_navigation: true,
             alt_navigation: true,
             history_enabled: true,
@@ -100,6 +104,8 @@ mod tests {
         assert!(!prefs.hide_on_sites);
         assert!(prefs.find_shortcut_enabled);
         assert_eq!(prefs.find_shortcut_key, "F");
+        assert!(prefs.profiles_shortcut_enabled);
+        assert_eq!(prefs.profiles_shortcut_key, "B");
         assert!(prefs.ctrl_navigation && prefs.alt_navigation);
         assert!(prefs.history_enabled);
         assert!(prefs.download_directory.is_none());
