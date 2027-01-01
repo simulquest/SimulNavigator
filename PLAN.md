@@ -15,7 +15,7 @@
 - [x] Dialogue plein fenêtre (`profile-dialog-open`, masque la WebView2 comme les dialogues de catégorie et de mise à jour) : liste des sessions avec badge « Actif », création par nom (Entrée ou bouton), suppression et bascule confirmées sur place, Échap/clic sur le voile pour fermer, Ctrl+B rouvre et referme. Réglage dans **Settings → Raccourcis → Sessions** avec cibles de recherche associées.
 - [ ] Validation Windows : Ctrl+B depuis une page web et depuis l'interface, création/suppression/bascule dans le dialogue, lettre personnalisée via Settings → Raccourcis, refus des lettres réservées et des doublons, Échap et clic sur le voile.
 - [x] Compilation release Windows x64 (`cargo xwin build --release`) : `SimulNavigator.exe`, 41 895 424 octets, SHA-256 `d3190d3e5d6a2206953d8aa48b221663ce903441a5b9e577a6d3112cdde53c47`.
-- [ ] Publication de la release GitHub `v0.5.1`.
+- [x] Publication de la release GitHub `v0.5.1` avec `SimulNavigator.exe` (Latest) : https://github.com/simulquest/SimulNavigator/releases/tag/v0.5.1 ; SHA-256 du fichier téléchargé identique (`d3190d3e5d6a2206953d8aa48b221663ce903441a5b9e577a6d3112cdde53c47`). La validation Windows manuelle ci-dessus reste à effectuer.
 
 ## Version 0.4.8 — Spotify, Twitch et suppression des suggestions
 
