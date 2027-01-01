@@ -19,6 +19,7 @@ mod markdown;
 mod media;
 mod preferences;
 mod presentation;
+mod profiles;
 mod search;
 mod settings_search;
 mod shell_integration;
@@ -208,6 +209,14 @@ struct Browser {
     local_fallback: Cell<bool>,
     markdown_rendered: Cell<bool>,
     input: input::InputHandler,
+    /// Racine partagée des données (registre des profils, marqueur Nouveautés).
+    root_dir: PathBuf,
+    profile_id: String,
+    profile_name: String,
+    profiles: RefCell<profiles::Registry>,
+    profile_model: Rc<slint::VecModel<ProfileRow>>,
+    profile_switching: Cell<bool>,
+    /// Dossier du profil actif : toutes les données de session y vivent.
     data_dir: PathBuf,
     history: RefCell<history::History>,
     history_warning: RefCell<Option<String>>,
@@ -324,10 +333,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         .select()?;
 
     let ui = BrowserWindow::new()?;
-    let data_dir = storage::data_directory()?;
+    let cli_args: Vec<String> = std::env::args().collect();
+    let root_dir = storage::data_directory()?;
+    // Le profil actif décide du dossier de données de toute la session :
+    // le Principal reste à la racine, les autres profils vivent sous
+    // `profiles\<id>\`. Priorité : --profile, variable d'environnement,
+    // dernier profil utilisé, sinon Principal.
+    let mut profile_registry = profiles::Registry::load(&root_dir);
+    let requested_profile = profiles::parse_profile_argument(cli_args.iter().cloned())
+        .or_else(profiles::requested_from_environment);
+    let (active_profile, profile_warning) = profile_registry.resolve(requested_profile.as_deref());
+    profile_registry.mark_last_used(&active_profile.id);
+    if let Err(error) = profile_registry.save(&root_dir) {
+        eprintln!("Registre des profils impossible à enregistrer : {error}");
+    }
+    let data_dir = profile_registry.dir_for(&root_dir, &active_profile.id);
+    std::fs::create_dir_all(&data_dir)?;
     // À faire une seule fois par lancement : consomme le marqueur laissé par
-    // l'installateur et mémorise la version courante.
-    let startup_whats_new = whats_new::startup_release(&data_dir, updater::current_version());
+    // l'installateur et mémorise la version courante. Ces marqueurs décrivent
+    // la version installée, pas un profil : ils restent à la racine.
+    let startup_whats_new = whats_new::startup_release(&root_dir, updater::current_version());
     let show_whats_new = startup_whats_new.is_some();
     let safe_mode = std::env::args().any(|argument| argument == "--safe-mode");
     let extensions = Extensions::new(&data_dir, safe_mode);
@@ -346,6 +371,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let tabs_model = Rc::new(slint::VecModel::default());
     ui.set_browser_tab_rows(tabs_model.clone().into());
+    let profile_model = Rc::new(slint::VecModel::default());
+    ui.set_profile_rows(profile_model.clone().into());
+    ui.set_profile_name(active_profile.name.as_str().into());
     let credential_store = match credentials::Store::open(data_dir.join("credentials.json")) {
         Ok(store) => store,
         Err(_) => {
@@ -564,6 +592,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         local_fallback: Cell::new(false),
         markdown_rendered: Cell::new(false),
         input,
+        root_dir,
+        profile_id: active_profile.id.clone(),
+        profile_name: active_profile.name.clone(),
+        profiles: RefCell::new(profile_registry),
+        profile_model,
+        profile_switching: Cell::new(false),
         data_dir,
         history: RefCell::new(history),
         history_warning: RefCell::new(history_warning),
@@ -639,6 +673,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     browser.refresh_history();
     browser.refresh_downloads();
     browser.refresh_adblock();
+    browser.refresh_profiles();
+    if let Some(warning) = &profile_warning {
+        ui.set_profile_status(warning.as_str().into());
+    }
     browser.bind_tabs(&ui);
     browser.bind_credentials(&ui);
     browser.apply_visual_options();
@@ -649,6 +687,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     browser.extensions.borrow_mut().start_all();
     browser.start_extension_timer();
     browser.bind_updater(&ui);
+    let weak = Rc::downgrade(&browser);
+    ui.on_create_profile(move |name| {
+        if let Some(browser) = weak.upgrade() {
+            browser.create_profile(&name);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_switch_profile(move |id| {
+        if let Some(browser) = weak.upgrade() {
+            browser.switch_profile(&id);
+        }
+    });
+    let weak = Rc::downgrade(&browser);
+    ui.on_delete_profile(move |id| {
+        if let Some(browser) = weak.upgrade() {
+            browser.delete_profile(&id);
+        }
+    });
     let weak = Rc::downgrade(&browser);
     ui.on_visual_options_changed(move || {
         if let Some(b) = weak.upgrade() {
@@ -1360,9 +1416,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                     browser.refresh_home();
                     browser.action(4);
                     // Lance l'URL transmise par Windows : navigateur par défaut ou « Ouvrir avec ».
-                    let launch = std::env::args()
-                        .skip(1)
-                        .find(|argument| !argument.starts_with('-') && !argument.starts_with("/"));
+                    // La valeur de --profile n'est pas une URL.
+                    let launch = profiles::launch_url_argument(&cli_args);
                     let warm = browser.weak_self.clone();
                     if let Some(target) = launch {
                         if show_whats_new {
@@ -3893,6 +3948,124 @@ impl Browser {
         }
     }
 
+    fn refresh_profiles(&self) {
+        let rows: Vec<ProfileRow> = self
+            .profiles
+            .borrow()
+            .list()
+            .into_iter()
+            .map(|profile| ProfileRow {
+                active: profile.id == self.profile_id,
+                deletable: profile.id != profiles::PRINCIPAL_ID && profile.id != self.profile_id,
+                id: profile.id.into(),
+                name: profile.name.into(),
+            })
+            .collect();
+        update_rows(&self.profile_model, rows);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_profile_name(self.profile_name.as_str().into());
+        }
+    }
+
+    fn set_profile_status(&self, message: String) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_profile_status(message.into());
+        }
+    }
+
+    fn create_profile(&self, name: &str) {
+        let result = self.profiles.borrow_mut().create(&self.root_dir, name);
+        match result {
+            Ok(profile) => {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.set_profile_new_name("".into());
+                }
+                self.refresh_profiles();
+                self.set_profile_status(format!(
+                    "Profil « {} » créé : cliquez sur Basculer pour l'ouvrir. Il démarre vide (aucun cookie, onglet ni mot de passe).",
+                    profile.name
+                ));
+            }
+            Err(error) => self.set_profile_status(error),
+        }
+    }
+
+    fn delete_profile(&self, id: &str) {
+        let result = self
+            .profiles
+            .borrow_mut()
+            .delete(&self.root_dir, id, &self.profile_id);
+        match result {
+            Ok(profile) => {
+                self.refresh_profiles();
+                self.set_profile_status(format!(
+                    "Profil « {} » supprimé définitivement.",
+                    profile.name
+                ));
+            }
+            Err(error) => self.set_profile_status(error),
+        }
+    }
+
+    /// Bascule par redémarrage complet : le nouveau processus reçoit
+    /// `--profile <id>`, puis cette instance vide ses sauvegardes et quitte.
+    /// Le court intervalle où les deux processus coexistent est sans risque :
+    /// ils écrivent dans des dossiers de profil différents.
+    fn switch_profile(&self, id: &str) {
+        if self.profile_switching.get() {
+            return;
+        }
+        if id == self.profile_id {
+            self.set_profile_status("Ce profil est déjà actif.".to_string());
+            return;
+        }
+        let target_name = {
+            let mut registry = self.profiles.borrow_mut();
+            let Some(profile) = registry.get(id) else {
+                self.set_profile_status("Profil inconnu.".to_string());
+                return;
+            };
+            registry.mark_last_used(id);
+            if let Err(error) = registry.save(&self.root_dir) {
+                self.set_profile_status(format!(
+                    "Bascule impossible : registre des profils illisible ({error})."
+                ));
+                return;
+            }
+            profile.name
+        };
+        self.save_tabs();
+        self.persist_preferences();
+        let executable = match std::env::current_exe() {
+            Ok(path) => path,
+            Err(error) => {
+                self.set_profile_status(format!(
+                    "Bascule impossible : exécutable introuvable ({error})."
+                ));
+                return;
+            }
+        };
+        if let Err(error) = std::process::Command::new(executable)
+            .arg("--profile")
+            .arg(id)
+            .spawn()
+        {
+            self.set_profile_status(format!(
+                "Bascule impossible : lancement du nouveau profil refusé ({error})."
+            ));
+            return;
+        }
+        self.profile_switching.set(true);
+        if let Err(error) = self.save_writer.borrow_mut().finish() {
+            eprintln!("Sauvegarde avant bascule de profil incomplète : {error}");
+        }
+        self.set_profile_status(format!("Redémarrage sur le profil « {target_name} »…"));
+        // Laisser le statut se peindre avant de quitter la boucle.
+        slint::Timer::single_shot(std::time::Duration::from_millis(450), move || {
+            let _ = slint::quit_event_loop();
+        });
+    }
+
     fn open_privacy_settings(&self, kind: &str) {
         let result = shell_integration::open_privacy_settings(kind);
         if let Some(ui) = self.ui.upgrade() {
@@ -5442,7 +5615,7 @@ impl Browser {
         // La nouvelle version lira ce marqueur à son premier démarrage pour
         // ouvrir l'onglet « Nouveautés ». Un échec d'écriture ne bloque pas
         // l'installation : le journal local intégré sert alors de secours.
-        if let Err(error) = whats_new::save_pending(&self.data_dir, &release) {
+        if let Err(error) = whats_new::save_pending(&self.root_dir, &release) {
             eprintln!("Nouveautés de la mise à jour non enregistrées : {error}");
         }
         self.update_installing.set(true);

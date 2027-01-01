@@ -2,6 +2,11 @@
 
 Ce journal sert de secours hors ligne à l’onglet **Nouveautés** ouvert après une mise à jour. Les notes publiées sur GitHub restent prioritaires lorsqu’elles sont disponibles.
 
+## 0.5.0 — 1 janvier 2027
+
+### Nouveautés
+- **Profils & sessions (multi-session)** : **Settings → Général → Profils & sessions** permet de créer plusieurs profils nommés (Travaux, Perso…), de basculer de l'un à l'autre par un redémarrage propre de l'application et de supprimer un profil inactif. Chaque profil possède ses propres cookies et cache de sites, onglets, catégories, historique, préférences, raccourcis, réglages du bloqueur et de l'IA, extensions et mots de passe enregistrés — aucun cookie ni onglet ne passe d'un profil à l'autre. Le profil existant devient le profil **Principal**, sans déplacement ni perte de données. Le profil se choisit aussi au lancement avec `--profile <nom>` (ou la variable `SIMUL_NAVIGATOR_PROFILE`) ; sans indication, le dernier profil utilisé s'ouvre. Le profil Principal ne peut pas être supprimé.
+
 ## 0.4.8 — 31 décembre 2026
 
 ### Nouveautés

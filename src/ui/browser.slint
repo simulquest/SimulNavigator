@@ -20,6 +20,7 @@ export struct SettingsSuggestionRow { label: string, section: int, section-name:
 export struct ToolbarButtonRow { id: string, kind: int, visible: bool, size: length, color: color, has-color: bool, has-icon: bool, custom-icon: image }
 export struct ExtensionRow { id: string, name: string, version: string, description: string, state: string, error: string, requested: string, granted: string, enabled: bool, ready: bool, has-script: bool }
 export struct ExtensionConsentRow { id: string, label: string, description: string }
+export struct ProfileRow { id: string, name: string, active: bool, deletable: bool }
 
 export component TabPreviewWindow inherits Window {
     no-frame: true;
@@ -599,6 +600,17 @@ export component BrowserWindow inherits Window {
     callback delete-credential(int);
     callback credential-captured(int, int, string);
     callback credential-filled(int, int, bool);
+    in property <[ProfileRow]> profile-rows;
+    in property <string> profile-name: "";
+    in property <string> profile-status: "";
+    in-out property <string> profile-new-name: "";
+    callback create-profile(string);
+    callback switch-profile(string);
+    callback delete-profile(string);
+    private property <string> confirm-switch-profile-id: "";
+    private property <string> confirm-switch-profile-name: "";
+    private property <string> confirm-delete-profile-id: "";
+    private property <string> confirm-delete-profile-name: "";
     changed credential-filter => { root.filter-credentials(); }
     private property <int> settings-section: 0;
     private property <bool> settings-rail-visible: true;
@@ -1308,6 +1320,90 @@ export component BrowserWindow inherits Window {
                                 }
                                 if root.default-browser-status != "": Text { text: root.default-browser-status; color: root.muted; font-size: 11px; wrap: word-wrap; }
                                 if root.update-status != "" && root.update-phase != 5: Text { text: root.update-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
+                                Text { text: "Profils & sessions"; color: root.muted; font-size: 12px; font-weight: 700; }
+                                if root.confirm-switch-profile-id != "": SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        Text { text: "Basculer vers le profil « " + root.confirm-switch-profile-name + " » ?"; color: root.foreground; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                                        Text { text: "SimulNavigator va se fermer puis rouvrir sur ce profil. Cookies, onglets, historique et mots de passe sont propres à chaque profil. Enregistrez vos réglages avant de basculer : les changements non enregistrés seront perdus."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill {
+                                                text: "Basculer et redémarrer";
+                                                primary: true;
+                                                a11y-label: "Confirmer la bascule vers le profil " + root.confirm-switch-profile-name;
+                                                clicked => { root.switch-profile(root.confirm-switch-profile-id); root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; }
+                                            }
+                                            SettingsPill { text: "Annuler"; clicked => { root.confirm-switch-profile-id = ""; root.confirm-switch-profile-name = ""; } }
+                                        }
+                                    }
+                                }
+                                if root.confirm-delete-profile-id != "": SettingsCard {
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        Text { text: "Supprimer le profil « " + root.confirm-delete-profile-name + " » ?"; color: root.foreground; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                                        Text { text: "Ses cookies, onglets, historique, préférences et identifiants enregistrés seront définitivement effacés. Les fichiers téléchargés sur le disque ne sont pas touchés."; color: root.muted; font-size: 11px; wrap: word-wrap; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            SettingsPill {
+                                                text: "Confirmer la suppression";
+                                                primary: true;
+                                                a11y-label: "Confirmer la suppression du profil " + root.confirm-delete-profile-name;
+                                                clicked => { root.delete-profile(root.confirm-delete-profile-id); root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; }
+                                            }
+                                            SettingsPill { text: "Annuler"; clicked => { root.confirm-delete-profile-id = ""; root.confirm-delete-profile-name = ""; } }
+                                        }
+                                    }
+                                }
+                                SettingsCard {
+                                    for entry[index] in root.profile-rows: VerticalLayout {
+                                        spacing: 0px;
+                                        SettingsRow {
+                                            label: entry.name;
+                                            description: entry.active ? "Profil actif : cookies, onglets, historique et mots de passe de cette session" : "Session séparée, à ouvrir par bascule";
+                                            highlighted: root.settings-highlight == "profils";
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                if entry.active: SettingsValuePill { text: "Actif"; }
+                                                if !entry.active: SettingsPill {
+                                                    text: "Basculer";
+                                                    primary: true;
+                                                    a11y-label: "Basculer vers le profil " + entry.name + " (redémarrage)";
+                                                    clicked => { root.confirm-switch-profile-id = entry.id; root.confirm-switch-profile-name = entry.name; }
+                                                }
+                                                if entry.deletable: SettingsPill {
+                                                    text: "Supprimer";
+                                                    a11y-label: "Supprimer le profil " + entry.name;
+                                                    clicked => { root.confirm-delete-profile-id = entry.id; root.confirm-delete-profile-name = entry.name; }
+                                                }
+                                            }
+                                        }
+                                        if index < root.profile-rows.length - 1: SettingsDivider { }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    DesignLineEdit {
+                                        text <=> root.profile-new-name;
+                                        placeholder-text: "Nom du nouveau profil";
+                                        label: "Nom du nouveau profil";
+                                        horizontal-stretch: 1;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 0px;
+                                        horizontal-stretch: 0;
+                                        SettingsPill {
+                                            text: "+ Créer";
+                                            primary: true;
+                                            enabled: root.profile-new-name != "";
+                                            clicked => { root.create-profile(root.profile-new-name); }
+                                        }
+                                    }
+                                }
+                                if root.profile-status != "": Text { text: root.profile-status; color: root.accent; font-size: 11px; wrap: word-wrap; }
                                 HorizontalLayout {
                                     spacing: 12px;
                                     Text { text: root.preferences-status; color: root.accent; font-size: 11px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }

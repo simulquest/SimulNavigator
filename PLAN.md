@@ -1,4 +1,13 @@
-# SimulNavigator 0.4.8 — Plan d’implémentation et validation
+# SimulNavigator — Plan d’implémentation et validation
+
+## Version 0.5.0 — Profils & sessions (multi-session)
+
+- [x] `src/profiles.rs` : registre `profiles.json` à la racine des données (profil « Principal » implicite, à la racine existante — aucun fichier déplacé ; profils secondaires sous `profiles\<id>\`), résolution `--profile` > `SIMUL_NAVIGATOR_PROFILE` > dernier profil utilisé > Principal, identifiants slug validés (anti-traversal), plafond de 16 profils, suppression refusée pour le Principal et le profil actif. Tests unitaires (slug/accents, arguments, persistance du registre, refus de suppression, plafond).
+- [x] `main.rs` : le dossier du profil actif devient le `data_dir` de toute la session (onglets, historique, préférences, coffre, IA, bloqueur, extensions, `WebContext` WebView2) ; la valeur de `--profile` n'est plus confondue avec une URL transmise par Windows ; le marqueur « Nouveautés » reste global à la racine.
+- [x] UI **Settings → Général → Profils & sessions** (`browser.slint`) : liste des profils avec badge « Actif », création par nom, confirmation de bascule (redémarrage propre : flush des sauvegardes, nouveau processus `--profile <id>`, puis fermeture) et confirmation de suppression ; cible « profils » dans la recherche de réglages.
+- [ ] Validation Windows : isolation des cookies entre deux profils (connexion sur un site dans l'un, déconnexion constatée dans l'autre), onglets/historique/préférences/coffre séparés, bascule par l'UI et par `--profile`, lancement par défaut avec URL, suppression d'un profil inactif, relance après mise à jour sur le dernier profil.
+- [x] Compilation release Windows x64 (`cargo xwin build --locked --release`) : `SimulNavigator.exe`, 40 719 872 octets, SHA-256 `5b65e7c60615ac61bf2542e73c2c20719628c54f52e96ebd7f23eba7acbc89d3` (non publié, en attente de la validation Windows ci-dessus).
+- [ ] Publication de la release GitHub `v0.5.0` après validation Windows.
 
 ## Version 0.4.8 — Spotify, Twitch et suppression des suggestions
 

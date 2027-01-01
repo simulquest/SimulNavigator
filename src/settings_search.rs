@@ -54,6 +54,13 @@ pub const TARGETS: &[SettingTarget] = &[
         keywords: "navigateur defaut par defaut ouvrir avec windows",
     },
     SettingTarget {
+        key: "profils",
+        label: "Profils & sessions (multi-session)",
+        section: 0,
+        section_name: "Général",
+        keywords: "profil profils session sessions multi-session compte basculer nouveau profil cookies separes",
+    },
+    SettingTarget {
         key: "mises-a-jour",
         label: "Vérifier les mises à jour",
         section: 0,
